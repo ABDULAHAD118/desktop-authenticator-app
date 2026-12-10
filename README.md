@@ -20,4 +20,4 @@ npm start
 4. Installed apps check Releases every 6 hours: Windows updates itself; macOS shows a download prompt
    (silent Mac updates need an Apple Developer ID signature).
 
-The workflow needs two repository secrets: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+The workflow needs two repository secrets: `CLIENTID` and `CLIENTSECRET` (the Google OAuth client ID and secret).

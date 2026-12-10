@@ -31,11 +31,11 @@ jobs:
       - name: Write Google OAuth client from secrets
         shell: bash
         env:
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.CLIENTID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.CLIENTSECRET }}
         run: |
           if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ]; then
-            echo "::error::Set the GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET repository secrets"; exit 1
+            echo "::error::Set the CLIENTID and CLIENTSECRET repository secrets"; exit 1
           fi
           node -e 'require("fs").writeFileSync("src/google-oauth.json", JSON.stringify({clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET}))'
 
