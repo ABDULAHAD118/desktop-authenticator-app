@@ -1,0 +1,63 @@
+:root {
+  --bg: #f6f7f9; --card: #fff; --text: #1c1f24; --muted: #6b7280; --line: #e3e6ea;
+  --accent: #2563eb; --danger: #c62828; --warn: #b45309;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --card: #1f2226; --text: #e8eaed; --muted: #9aa0a6; --line: #30343a; --accent: #7aa7ff; --danger: #ff7a7a; --warn: #f2b45a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#search { flex: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--text); font: inherit; }
+.icon { width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; font-size: 18px; flex: none; }
+.icon:hover { background: var(--line); }
+#syncBtn { color: var(--muted); }
+#syncBtn.on { color: var(--accent); }
+#syncBtn.err { color: var(--danger); }
+
+#list { padding: 4px 0 90px; }
+.card { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--card); }
+.info { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; }
+.label { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.code { display: block; font: 500 30px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--accent); letter-spacing: 1px; }
+.expiring .code { color: var(--danger); }
+.ring { width: 22px; height: 22px; transform: rotate(-90deg); flex: none; }
+.ring circle { fill: none; stroke: var(--accent); stroke-width: 6; stroke-dasharray: 94.25; transition: stroke-dashoffset 1s linear; }
+.expiring .ring circle { stroke: var(--danger); }
+.card .edit { opacity: 0; }
+.card:hover .edit, .card .edit:focus-visible { opacity: 1; }
+
+#empty { text-align: center; padding: 60px 32px; color: var(--muted); }
+#empty h2 { color: var(--text); font-weight: 500; }
+
+#fab { position: fixed; right: 20px; bottom: 20px; width: 56px; height: 56px; border: 0; border-radius: 16px; background: var(--accent); color: #fff; font-size: 30px; box-shadow: 0 4px 12px #0004; }
+.popup { position: fixed; z-index: 3; min-width: 220px; padding: 6px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #0003; }
+.popup button { display: block; width: 100%; padding: 10px 16px; border: 0; background: none; text-align: left; }
+.popup button:hover { background: var(--line); }
+#menu { top: 52px; right: 12px; }
+#addMenu { right: 20px; bottom: 86px; }
+
+dialog { width: min(380px, 92vw); max-height: 86vh; border: 0; border-radius: 14px; padding: 20px; background: var(--card); color: var(--text); box-shadow: 0 10px 40px #0005; }
+dialog::backdrop { background: #0006; }
+dialog h2 { margin: 0 0 12px; font-size: 18px; font-weight: 500; }
+dialog label { display: block; margin: 10px 0; color: var(--muted); }
+dialog input:not([type=checkbox]), dialog select, dialog textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+dialog label.check { display: flex; gap: 8px; align-items: center; color: var(--text); }
+dialog figure { margin: 12px 0; text-align: center; }
+dialog img { width: 260px; max-width: 100%; border-radius: 8px; background: #fff; }
+dialog figcaption { color: var(--muted); }
+.hint { color: var(--muted); }
+.warn { color: var(--warn); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.actions button, .danger { padding: 8px 16px; border: 1px solid var(--line); border-radius: 18px; background: none; }
+.primary { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
+.danger { color: var(--danger); margin-top: 8px; }
+
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); max-width: 80vw; padding: 10px 16px; border-radius: 8px; background: #222; color: #fff; opacity: 0; pointer-events: none; transition: .2s; z-index: 10; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#cam { display: block; width: 100%; border-radius: 8px; background: #000; transform: scaleX(-1); } /* mirrored like a selfie view */

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+# Real Google OAuth client: created from google-oauth.example.json locally, from repo secrets in CI.
+src/google-oauth.json
+# The website lives in its own repo (ABDULAHAD118/desktop-authenticator, GitHub Pages).
+site/
