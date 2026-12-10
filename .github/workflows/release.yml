@@ -4,13 +4,22 @@ name: Release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # Create the release once so the Mac and Windows jobs don't each create their own.
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the GitHub release for this tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
   build:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
