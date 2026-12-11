@@ -14,13 +14,18 @@ assert.deepStrictEqual(o.decryptVault(enc, 'passphrase1'), [a]);
 assert.throws(() => o.decryptVault(enc, 'wrong-pass'), /Wrong sync passphrase/);
 const m = o.merge([{ id: 'b', ...a, updatedAt: 1 }, { id: 'c', name: 'n', updatedAt: 5 }], [{ id: 'a', ...a, updatedAt: 2 }, { id: 'c', deleted: true, updatedAt: 9 }]);
 assert.deepStrictEqual(m.filter(x => !x.deleted).map(x => x.id), ['a']); // dedupe keeps smaller id, tombstone wins
-// app lock
-const lk = require('../src/lock');
-const L = lk.makeLock('1234');
-assert.ok(lk.checkLock(L, '1234'));
-assert.ok(!lk.checkLock(L, '12345'));
-assert.ok(!lk.checkLock(null, '1234'));
-assert.strictEqual(lk.retryDelay(4), 0);
-assert.strictEqual(lk.retryDelay(5), 30_000);
-assert.strictEqual(lk.retryDelay(20), 15 * 60_000);
+// auto-lock timing
+const t = require('../src/lock-timer');
+assert.deepStrictEqual(t.LOCK_AFTER, [0, 10, 30, 60, 600]);
+assert.strictEqual(t.normalizeAfter(30), 30);
+assert.strictEqual(t.normalizeAfter('10'), 10);
+assert.strictEqual(t.normalizeAfter(999), t.DEFAULT_AFTER);
+assert.strictEqual(t.normalizeAfter(undefined), t.DEFAULT_AFTER);
+const at = 1_000_000;
+assert.ok(!t.shouldLock({ now: at + 5_000, lastActivity: at, hiddenSince: null, after: 0 })); // "Immediately" never locks an app in use
+assert.ok(!t.shouldLock({ now: at + 9_999, lastActivity: at, hiddenSince: null, after: 10 }));
+assert.ok(t.shouldLock({ now: at + 10_000, lastActivity: at, hiddenSince: null, after: 10 }));
+assert.ok(t.shouldLock({ now: at, lastActivity: at, hiddenSince: at, after: 0 })); // hidden + Immediately
+assert.ok(!t.shouldLock({ now: at + 9_999, lastActivity: at, hiddenSince: at, after: 10 }));
+assert.ok(t.shouldLock({ now: at + 10_000, lastActivity: at, hiddenSince: at, after: 10 }));
 console.log('all tests passed');

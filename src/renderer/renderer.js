@@ -181,65 +181,62 @@ async function syncFlow() {
   }
 }
 
+const LOCK_AFTER = [[0, 'Immediately'], [10, 'After 10 seconds'], [30, 'After 30 seconds'], [60, 'After 1 minute'], [600, 'After 10 minutes']];
+
 async function appLockFlow() {
   const s = await api.lockStatus();
-  const touchBox = on => (s.touchIdAvailable ? `<label class="check"><input type="checkbox" name="touchId" ${on ? 'checked' : ''}> Also unlock with Touch ID</label>` : '');
-  if (!s.hasPassword) {
-    const [v, fd] = await ask('Turn on app lock', `
-      <p class="hint">The app locks after 5 minutes without use, when your computer sleeps or locks, and when it opens. Unlock with this password${s.touchIdAvailable ? ' or Touch ID' : ''}.</p>
-      <label>App password<input name="password" type="password" minlength="4" required autocomplete="new-password"></label>
-      <label>Type it again<input name="confirm" type="password" minlength="4" required autocomplete="new-password"></label>
-      ${touchBox(true)}
-      <p class="hint">If you forget it, you can't open the app. Your Google Drive backup can still restore your accounts on a fresh install.</p>`, 'Turn on');
-    if (v !== 'ok') return;
-    if (fd.get('password') !== fd.get('confirm')) return toast('The passwords do not match');
-    return run(() => api.setLock({ password: fd.get('password'), touchId: fd.get('touchId') === 'on' }), 'App lock on').then(updateMenu);
+  if (!s.available) {
+    await ask('App lock', '<p class="hint">App lock uses <b>Touch ID</b> on Mac and <b>Windows Hello</b> on Windows, and it is not set up on this computer yet. Add a fingerprint in <b>System Settings › Touch ID &amp; Password</b> (Mac) or a PIN or fingerprint in <b>Settings › Accounts › Sign-in options</b> (Windows), then reopen the app.</p>', null, 'Close');
+    return;
   }
   const [v, fd] = await ask('App lock', `
-    <p class="hint">On. The app locks after 5 minutes without use, when your computer sleeps or locks, and when it opens.</p>
-    ${touchBox(s.touchId)}
-    <button value="off" class="danger" formnovalidate>Turn off app lock</button>`, 'Save', 'Close');
-  if (v === 'ok') return run(() => api.setLockTouchId(fd.get('touchId') === 'on'), 'Saved').then(updateMenu);
-  if (v !== 'off') return;
-  const [c, pf] = await ask('Turn off app lock?', '<label>App password<input name="password" type="password" required autocomplete="current-password"></label>', 'Turn off');
-  if (c === 'ok') run(() => api.lockOff(pf.get('password')), 'App lock off').then(updateMenu);
+    <p class="hint">Your codes are hidden until ${esc(s.method)} confirms it is you.</p>
+    <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Lock the app</label>
+    <label>Lock after<select name="after">${LOCK_AFTER.map(([sec, text]) => `<option value="${sec}" ${s.after === sec ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
+    <p class="hint">With Immediately, the app locks as soon as it is minimized or hidden. It also locks when it opens, and when your computer sleeps or its screen locks.</p>`, 'Save', 'Close');
+  if (v === 'ok') run(() => api.setLock({ enabled: fd.get('enabled') === 'on', after: Number(fd.get('after')) }), 'Saved').then(updateMenu);
 }
 
 async function updateMenu() {
   const s = await api.lockStatus();
   $('#lockNowItem').hidden = !s.enabled;
-  $('#appLockItem').textContent = `${s.hasPassword ? '✓ ' : ''}App lock…`;
+  $('#appLockItem').textContent = `${s.enabled ? '✓ ' : ''}App lock…`;
 }
 
 const menuActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow() };
 
 // ---------- lock screen ----------
-let isLocked = false;
+let isLocked = false, prompting = false, promptedOnce = false;
 async function showLock() {
+  if (isLocked) return;
   isLocked = true;
+  promptedOnce = false;
   accounts = [];
   $('#list').innerHTML = ''; // drop codes from the page, not just hide them
   closePopups();
   if ($('#dlg').open) $('#dlg').close(); // also stops the camera if scanning
   const s = await api.lockStatus();
-  $('#lockTouch').hidden = !s.touchId;
-  $('#lockPw').hidden = $('#lockForm .primary').hidden = !s.hasPassword;
+  const method = s.method || 'your device';
+  $('#lockMethod').textContent = method;
+  $('#lockAuth').textContent = `Unlock with ${method}`;
   $('#lockMsg').textContent = '';
-  $('#lockPw').value = '';
   $('#lock').hidden = false;
-  if (s.hasPassword) $('#lockPw').focus();
-  if (s.touchId) tryTouchId();
+  if (document.hasFocus()) tryUnlock(true); else $('#lockAuth').focus();
 }
 function hideLock() { isLocked = false; $('#lock').hidden = true; refresh(); updateMenu(); }
-async function tryTouchId() {
-  try { await api.unlockTouchId(); hideLock(); } catch (e) { $('#lockMsg').textContent = /cancel/i.test(errMsg(e)) ? '' : errMsg(e); }
+async function tryUnlock(auto = false) {
+  if (!isLocked || prompting || (auto && promptedOnce)) return;
+  promptedOnce = true;
+  prompting = true;
+  $('#lockMsg').textContent = '';
+  try {
+    if (await api.unlock()) hideLock();
+    else $('#lockMsg').textContent = 'Not verified. Try again.';
+  } catch (e) { $('#lockMsg').textContent = errMsg(e); }
+  finally { prompting = false; }
 }
-$('#lockForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  try { await api.unlock($('#lockPw').value); hideLock(); }
-  catch (err) { $('#lockMsg').textContent = errMsg(err); $('#lockPw').select(); }
-});
-$('#lockTouch').addEventListener('click', tryTouchId);
+$('#lockAuth').addEventListener('click', () => tryUnlock(false));
+addEventListener('focus', () => { if (isLocked) tryUnlock(true); });
 api.onLocked(showLock);
 
 // Real input keeps the app unlocked; reported at most every 15 s.

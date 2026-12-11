@@ -7,30 +7,49 @@ const QRCode = require('qrcode');
 const otp = require('./otp');
 const drive = require('./drive');
 const updater = require('./updater');
-const { makeLock, checkLock, retryDelay } = require('./lock');
+const deviceAuth = require('./device-auth');
+const { normalizeAfter, shouldLock, DEFAULT_AFTER } = require('./lock-timer');
 
 // Secrets never leave this process except encrypted (OS keychain locally, passphrase for Drive).
-let vault = { accounts: [], google: null, touchId: false, lock: null }; // lock: { salt, hash } of the app password
+let vault = { accounts: [], google: null, lockEnabled: true, lockAfter: DEFAULT_AFTER };
 let win, syncTimer, syncing = null, syncError = null;
 
 // ---------- App lock ----------
-const LOCK_AFTER_MS = 5 * 60 * 1000;
-let locked = false, lastActivity = Date.now(), failedUnlocks = 0, retryAt = 0;
-const lockOn = () => !!(vault.lock || vault.touchId);
-const touchIdReady = () => process.platform === 'darwin' && !!systemPreferences.canPromptTouchID?.();
-const passwordOk = pw => checkLock(vault.lock, pw);
+// The OS verifies the person (Touch ID / Windows Hello); the app keeps no password.
+let locked = false, lastActivity = Date.now(), hiddenSince = null, authAvailable = false, scanningScreen = false, prompting = false;
+const lockOn = () => vault.lockEnabled !== false && authAvailable;
+const lockAfter = () => normalizeAfter(vault.lockAfter);
+
+async function authPrompt(reason) {
+  prompting = true;
+  try { return await deviceAuth.prompt(reason, win); }
+  finally { prompting = false; }
+}
+
 function lockNow() {
   if (!lockOn() || locked) return;
   locked = true;
   win?.webContents.send('locked');
 }
-function unlocked() { locked = false; failedUnlocks = 0; lastActivity = Date.now(); }
+function unlocked() { locked = false; lastActivity = Date.now(); }
+function markHidden() {
+  if (scanningScreen || !lockOn() || locked) return;
+  hiddenSince = Date.now();
+  if (lockAfter() === 0) lockNow(); // "Immediately": codes leave the screen with the window
+}
+function markVisible() { hiddenSince = null; lastActivity = Date.now(); }
 const vaultPath = () => path.join(app.getPath('userData'), 'vault.bin');
 
 function loadVault() {
   let buf;
   try { buf = fs.readFileSync(vaultPath()); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
   vault = { ...vault, ...JSON.parse(safeStorage.decryptString(buf)) };
+  // Upgrade from the abandoned app-password lock: drop its hash, keep the new device-auth settings.
+  const legacy = 'lock' in vault || 'touchId' in vault;
+  delete vault.lock; delete vault.touchId;
+  vault.lockEnabled = vault.lockEnabled !== false;
+  vault.lockAfter = normalizeAfter(vault.lockAfter);
+  if (legacy) saveVault();
 }
 
 function saveVault() {
@@ -84,40 +103,32 @@ function scheduleSync(delay = 2000) {
 
 // ---------- IPC ----------
 // While locked, only the unlock channels answer, so no code or account name leaves this process.
-const OPEN_WHEN_LOCKED = new Set(['lock:status', 'lock:unlock', 'lock:touchId']);
+const OPEN_WHEN_LOCKED = new Set(['lock:status', 'lock:unlock']);
 const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => {
   if (locked && !OPEN_WHEN_LOCKED.has(ch)) throw new Error('Locked');
   return fn(...args);
 });
 
-handle('lock:status', () => ({ locked, enabled: lockOn(), hasPassword: !!vault.lock, touchId: vault.touchId && touchIdReady(), touchIdAvailable: touchIdReady() }));
-handle('lock:unlock', pw => {
-  if (!locked) return;
-  if (Date.now() < retryAt) throw new Error(`Too many tries. Wait ${Math.ceil((retryAt - Date.now()) / 1000)} seconds.`);
-  if (!passwordOk(pw)) {
-    retryAt = Date.now() + retryDelay(++failedUnlocks);
-    throw new Error('Wrong password');
-  }
-  unlocked();
-});
-handle('lock:touchId', async () => {
-  if (!locked) return;
-  if (!(vault.touchId && touchIdReady())) throw new Error('Touch ID is not available');
-  await systemPreferences.promptTouchID('unlock your verification codes');
-  unlocked();
+handle('lock:status', () => ({ locked, enabled: lockOn(), available: authAvailable, after: lockAfter(), method: authAvailable ? deviceAuth.method() : null }));
+handle('lock:unlock', async () => {
+  if (!locked) return true;
+  if (!lockOn()) { unlocked(); return true; }
+  const ok = await authPrompt('unlock your verification codes');
+  if (ok) unlocked();
+  return ok;
 });
 handle('lock:activity', () => { lastActivity = Date.now(); }); // sent on real input only; the 1s code refresh must not keep the app unlocked
 handle('lock:now', () => lockNow());
-handle('lock:set', ({ password, touchId }) => {
-  if (String(password || '').length < 4) throw new Error('Use a password of at least 4 characters');
-  vault.lock = makeLock(password);
-  vault.touchId = !!touchId && touchIdReady();
-  changed(false);
-});
-handle('lock:setTouchId', on => { if (!vault.lock) throw new Error('Set an app password first'); vault.touchId = !!on && touchIdReady(); changed(false); });
-handle('lock:off', password => {
-  if (vault.lock && !passwordOk(password)) throw new Error('Wrong password');
-  vault.lock = null; vault.touchId = false;
+handle('lock:set', async ({ enabled, after }) => {
+  if (enabled && !authAvailable) throw new Error(`App lock needs ${deviceAuth.method() || 'device authentication'} and it is not set up on this computer`);
+  if (enabled && !lockOn()) { // turning it on: verify now so a misconfigured device can't lock the user out
+    const ok = await authPrompt('turn on app lock');
+    if (!ok) throw new Error('App lock was not turned on');
+  }
+  vault.lockEnabled = !!enabled;
+  vault.lockAfter = normalizeAfter(after);
+  lastActivity = Date.now();
+  hiddenSince = null;
   changed(false);
 });
 
@@ -134,11 +145,12 @@ handle('copy', id => {
 handle('addManual', f => addAccounts([otp.makeAccount({ type: f.type, secret: f.secret, name: f.name, issuer: f.issuer })]));
 handle('addUri', text => addAccounts(otp.parseUri(text)));
 handle('scanScreen', async () => {
+  scanningScreen = true; // hiding the window for the capture must not trigger the lock
   win.hide();
   await new Promise(r => setTimeout(r, 400));
   let sources;
   try { sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 3840, height: 3840 } }); }
-  finally { win.show(); }
+  finally { win.show(); win.focus(); setTimeout(() => { scanningScreen = false; }, 0); }
   for (const s of sources) { const data = readQr(s.thumbnail); if (data) return addAccounts(otp.parseUri(data)); }
   if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted')
     throw new Error('Allow Screen Recording for Desktop Authenticator in System Settings › Privacy & Security, then reopen the app.');
@@ -190,8 +202,12 @@ app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
 app.whenReady().then(async () => {
   if (!safeStorage.isEncryptionAvailable()) { dialog.showErrorBox('Desktop Authenticator', 'Secure storage is not available on this system.'); return app.quit(); }
   try { loadVault(); } catch (e) { dialog.showErrorBox('Desktop Authenticator', `Could not unlock your accounts: ${e.message}`); return app.quit(); }
+  authAvailable = await deviceAuth.checkAvailability();
   locked = lockOn(); // always start locked when the app lock is on
-  setInterval(() => { if (Date.now() - lastActivity > LOCK_AFTER_MS) lockNow(); }, 10_000);
+  setInterval(() => {
+    if (!lockOn() || locked || scanningScreen || prompting) return;
+    if (shouldLock({ now: Date.now(), lastActivity, hiddenSince, after: lockAfter() })) lockNow();
+  }, 1000);
   for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, lockNow);
   win = new BrowserWindow({
     width: 420, height: 680, minWidth: 360, minHeight: 420, title: 'Desktop Authenticator',
@@ -200,6 +216,11 @@ app.whenReady().then(async () => {
   win.setMenuBarVisibility(false);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
+  win.on('hide', markHidden);
+  win.on('minimize', markHidden);
+  win.on('show', markVisible);
+  win.on('restore', markVisible);
+  win.on('focus', markVisible);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   scheduleSync(0);
   setInterval(() => scheduleSync(0), 5 * 60 * 1000);

@@ -1,7 +1,9 @@
 # Desktop Authenticator
 
 2-step verification codes (TOTP/HOTP) for macOS and Windows, with phone transfer-QR import/export
-and optional encrypted Google Drive sync. Website: https://authenticator.abdulahadhussain.tech
+and optional encrypted Google Drive sync. App lock uses the computer's own authentication
+(Touch ID on Mac, Windows Hello on Windows) with a selectable auto-lock time.
+Website: https://authenticator.abdulahadhussain.tech
 
 ## Run from source
 

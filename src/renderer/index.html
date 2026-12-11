@@ -35,14 +35,12 @@
   <button id="fab" aria-label="Add a code" aria-haspopup="menu"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
 
   <section id="lock" hidden aria-labelledby="lockTitle">
-    <form id="lockForm">
+    <div class="lockbox">
       <h1 id="lockTitle">Desktop Authenticator is locked</h1>
-      <p class="hint">Enter your app password to see your codes.</p>
-      <input id="lockPw" type="password" autocomplete="current-password" aria-label="App password" placeholder="App password">
-      <button class="primary" type="submit">Unlock</button>
-      <button id="lockTouch" type="button" hidden>Use Touch ID</button>
+      <p class="hint">Unlock with <span id="lockMethod">your device</span> to see your codes.</p>
+      <button id="lockAuth" class="primary" type="button">Unlock</button>
       <p id="lockMsg" role="alert"></p>
-    </form>
+    </div>
   </section>
 
   <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>

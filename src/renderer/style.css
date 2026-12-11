@@ -26,14 +26,14 @@ button svg { display: block; flex: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- text fields ---------- */
-#search, dialog input:not([type=checkbox]), dialog select, dialog textarea, #lockPw {
+#search, dialog input:not([type=checkbox]), dialog select, dialog textarea {
   width: 100%; min-height: var(--h-control); padding: 8px 11px;
   border: 1px solid var(--line-strong); border-radius: var(--r-control);
   background: var(--field); color: var(--text); font: inherit;
   transition: border-color .15s, box-shadow .15s;
 }
-#search:hover, dialog input:not([type=checkbox]):hover, dialog select:hover, dialog textarea:hover, #lockPw:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line-strong)); }
-#search:focus, dialog input:not([type=checkbox]):focus, dialog select:focus, dialog textarea:focus, #lockPw:focus {
+#search:hover, dialog input:not([type=checkbox]):hover, dialog select:hover, dialog textarea:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line-strong)); }
+#search:focus, dialog input:not([type=checkbox]):focus, dialog select:focus, dialog textarea:focus {
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
 }
 ::placeholder { color: var(--muted); opacity: 1; }
@@ -46,18 +46,18 @@ input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(-
 input[type=search]::-webkit-search-cancel-button { cursor: pointer; }
 
 /* ---------- buttons ---------- */
-.actions button, button.danger, #lockForm button {
+.actions button, button.danger, .lockbox button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: var(--h-control); padding: 0 16px;
   border: 1px solid var(--line-strong); border-radius: var(--r-control);
   background: var(--card); color: var(--text); font-weight: 500;
   transition: background-color .15s, border-color .15s, transform .08s;
 }
-.actions button:hover, #lockForm button:hover { background: var(--hover); }
-.actions button:active, button.danger:active, #lockForm button:active { transform: translateY(1px); background: var(--press); }
-button.primary, #lockForm button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.primary:hover, #lockForm button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-button.primary:active, #lockForm button.primary:active { background: var(--accent-press); border-color: var(--accent-press); }
+.actions button:hover, .lockbox button:hover { background: var(--hover); }
+.actions button:active, button.danger:active, .lockbox button:active { transform: translateY(1px); background: var(--press); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary:active { background: var(--accent-press); border-color: var(--accent-press); }
 button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line-strong)); background: transparent; margin-top: 10px; }
 button.danger:hover { background: var(--danger-tint); }
 
@@ -122,11 +122,8 @@ dialog figcaption { color: var(--muted); }
 /* lock screen */
 #lock { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg, Canvas); }
 #lock[hidden] { display: none; }
-#lockForm { display: grid; gap: 10px; width: min(300px, 85vw); text-align: center; }
-#lockForm h1 { font-size: 1.15rem; font-weight: 600; margin: 0; }
-#lockForm .hint { margin: 0 0 8px; }
-#lockForm button { width: 100%; min-height: 40px; }
-#lockPw { min-height: 40px; text-align: center; letter-spacing: .08em; }
-#lockPw::placeholder { letter-spacing: 0; }
-#lockForm [hidden] { display: none; }
+.lockbox { display: grid; gap: 10px; width: min(320px, 85vw); text-align: center; }
+.lockbox h1 { font-size: 1.15rem; font-weight: 600; margin: 0; }
+.lockbox .hint { margin: 0 0 8px; }
+.lockbox button { width: 100%; min-height: 40px; }
 #lockMsg { min-height: 1.3em; margin: 0; color: var(--danger); }
