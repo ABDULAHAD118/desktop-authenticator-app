@@ -5,3 +5,5 @@ dist/
 src/google-oauth.json
 # The website lives in its own repo (ABDULAHAD118/desktop-authenticator, GitHub Pages).
 site/
+# Design tool cache
+.impeccable/hook.cache.json

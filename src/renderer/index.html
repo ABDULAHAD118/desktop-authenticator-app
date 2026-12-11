@@ -8,14 +8,17 @@
 </head>
 <body>
   <header>
-    <input id="search" type="search" placeholder="Search accounts" aria-label="Search accounts">
-    <button id="syncBtn" class="icon" title="Google Drive sync" aria-label="Google Drive sync">☁︎</button>
-    <button id="menuBtn" class="icon" title="Menu" aria-label="Menu" aria-haspopup="menu">⋮</button>
+    <label class="search"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="search" type="search" placeholder="Search accounts" aria-label="Search accounts"></label>
+    <button id="syncBtn" class="icon" title="Google Drive sync" aria-label="Google Drive sync"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></button>
+    <button id="menuBtn" class="icon" title="Menu" aria-label="Menu" aria-haspopup="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="18.5" r="1" fill="currentColor"/></svg></button>
   </header>
   <div id="menu" class="popup" role="menu" hidden>
     <button role="menuitem" data-act="export">Transfer accounts</button>
     <button role="menuitem" data-act="sync">Google Drive sync</button>
-    <button role="menuitem" data-act="touchid" id="touchIdItem" hidden>Lock with Touch ID</button>
+    <button role="menuitem" data-act="lockNow" id="lockNowItem" hidden>Lock now</button>
+    <button role="menuitem" data-act="appLock" id="appLockItem">App lock…</button>
+    <div class="sep" role="separator"></div>
+    <button role="menuitem" data-act="wipe" class="danger">Delete all data…</button>
   </div>
 
   <main id="list" aria-live="off"></main>
@@ -31,7 +34,16 @@
     <button role="menuitem" data-act="manual">Enter a setup key</button>
     <button role="menuitem" data-act="paste">Paste a setup link</button>
   </div>
-  <button id="fab" aria-label="Add a code" aria-haspopup="menu">+</button>
+  <button id="fab" aria-label="Add a code" aria-haspopup="menu"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+
+  <section id="lock" hidden aria-labelledby="lockTitle">
+    <div class="lockbox">
+      <h1 id="lockTitle">Desktop Authenticator is locked</h1>
+      <p class="hint">Unlock with <span id="lockMethod">your device</span> to see your codes.</p>
+      <button id="lockAuth" class="primary" type="button">Unlock</button>
+      <p id="lockMsg" role="alert"></p>
+    </div>
+  </section>
 
   <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
   <div id="toast" role="status"></div>

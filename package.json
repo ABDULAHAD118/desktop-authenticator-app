@@ -16,6 +16,9 @@
       "src/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "node_modules/electron-windows-hello/*.node"
+    ],
     "mac": {
       "target": [
         {
@@ -41,6 +44,9 @@
     "win": {
       "target": "nsis"
     },
+    "nsis": {
+      "deleteAppDataOnUninstall": true
+    },
     "publish": {
       "provider": "github",
       "owner": "ABDULAHAD118",
@@ -50,6 +56,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "electron-windows-hello": "^0.1.0",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4"
   },

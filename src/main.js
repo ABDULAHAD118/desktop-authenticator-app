@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, clipboard, desktopCapturer, dialog, nativeImage, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, clipboard, desktopCapturer, dialog, nativeImage, systemPreferences, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -7,16 +7,50 @@ const QRCode = require('qrcode');
 const otp = require('./otp');
 const drive = require('./drive');
 const updater = require('./updater');
+const deviceAuth = require('./device-auth');
+const { removeNow, scheduleRemoval } = require('./wipe');
+const { normalizeAfter, shouldLock, DEFAULT_AFTER } = require('./lock-timer');
 
 // Secrets never leave this process except encrypted (OS keychain locally, passphrase for Drive).
-let vault = { accounts: [], google: null, touchId: false };
+let vault = { accounts: [], google: null, lockEnabled: true, lockAfter: DEFAULT_AFTER };
 let win, syncTimer, syncing = null, syncError = null;
+
+// ---------- App lock ----------
+// The OS verifies the person (Touch ID / Windows Hello); the app keeps no password.
+let locked = false, lastActivity = Date.now(), hiddenSince = null, authAvailable = false, scanningScreen = false, prompting = false;
+const lockOn = () => vault.lockEnabled !== false && authAvailable;
+const lockAfter = () => normalizeAfter(vault.lockAfter);
+
+async function authPrompt(reason) {
+  prompting = true;
+  try { return await deviceAuth.prompt(reason, win); }
+  finally { prompting = false; }
+}
+
+function lockNow() {
+  if (!lockOn() || locked) return;
+  locked = true;
+  win?.webContents.send('locked');
+}
+function unlocked() { locked = false; lastActivity = Date.now(); }
+function markHidden() {
+  if (scanningScreen || !lockOn() || locked) return;
+  hiddenSince = Date.now();
+  if (lockAfter() === 0) lockNow(); // "Immediately": codes leave the screen with the window
+}
+function markVisible() { hiddenSince = null; lastActivity = Date.now(); }
 const vaultPath = () => path.join(app.getPath('userData'), 'vault.bin');
 
 function loadVault() {
   let buf;
   try { buf = fs.readFileSync(vaultPath()); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
   vault = { ...vault, ...JSON.parse(safeStorage.decryptString(buf)) };
+  // Upgrade from the abandoned app-password lock: drop its hash, keep the new device-auth settings.
+  const legacy = 'lock' in vault || 'touchId' in vault;
+  delete vault.lock; delete vault.touchId;
+  vault.lockEnabled = vault.lockEnabled !== false;
+  vault.lockAfter = normalizeAfter(vault.lockAfter);
+  if (legacy) saveVault();
 }
 
 function saveVault() {
@@ -49,6 +83,16 @@ function readQr(img) {
 }
 
 // ---------- Google Drive sync ----------
+// Chrome will not let a page close a tab it did not open, so bring the app forward
+// when the browser hands the sign-in back.
+function backToApp() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
+  win.focus();
+}
+
 function sync() {
   if (!vault.google) return Promise.resolve();
   return syncing ??= (async () => {
@@ -69,7 +113,35 @@ function scheduleSync(delay = 2000) {
 }
 
 // ---------- IPC ----------
-const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => fn(...args));
+// While locked, only the unlock channels answer, so no code or account name leaves this process.
+const OPEN_WHEN_LOCKED = new Set(['lock:status', 'lock:unlock']);
+const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => {
+  if (locked && !OPEN_WHEN_LOCKED.has(ch)) throw new Error('Locked');
+  return fn(...args);
+});
+
+handle('lock:status', () => ({ locked, enabled: lockOn(), available: authAvailable, after: lockAfter(), method: authAvailable ? deviceAuth.method() : null }));
+handle('lock:unlock', async () => {
+  if (!locked) return true;
+  if (!lockOn()) { unlocked(); return true; }
+  const ok = await authPrompt('unlock your verification codes');
+  if (ok) unlocked();
+  return ok;
+});
+handle('lock:activity', () => { lastActivity = Date.now(); }); // sent on real input only; the 1s code refresh must not keep the app unlocked
+handle('lock:now', () => lockNow());
+handle('lock:set', async ({ enabled, after }) => {
+  if (enabled && !authAvailable) throw new Error(`App lock needs ${deviceAuth.method() || 'device authentication'} and it is not set up on this computer`);
+  if (enabled && !lockOn()) { // turning it on: verify now so a misconfigured device can't lock the user out
+    const ok = await authPrompt('turn on app lock');
+    if (!ok) throw new Error('App lock was not turned on');
+  }
+  vault.lockEnabled = !!enabled;
+  vault.lockAfter = normalizeAfter(after);
+  lastActivity = Date.now();
+  hiddenSince = null;
+  changed(false);
+});
 
 handle('list', () => live().map(({ id, issuer, name, type }) => ({ id, issuer, name, type })));
 handle('codes', () => {
@@ -84,11 +156,12 @@ handle('copy', id => {
 handle('addManual', f => addAccounts([otp.makeAccount({ type: f.type, secret: f.secret, name: f.name, issuer: f.issuer })]));
 handle('addUri', text => addAccounts(otp.parseUri(text)));
 handle('scanScreen', async () => {
+  scanningScreen = true; // hiding the window for the capture must not trigger the lock
   win.hide();
   await new Promise(r => setTimeout(r, 400));
   let sources;
   try { sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 3840, height: 3840 } }); }
-  finally { win.show(); }
+  finally { win.show(); win.focus(); setTimeout(() => { scanningScreen = false; }, 0); }
   for (const s of sources) { const data = readQr(s.thumbnail); if (data) return addAccounts(otp.parseUri(data)); }
   if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted')
     throw new Error('Allow Screen Recording for Desktop Authenticator in System Settings › Privacy & Security, then reopen the app.');
@@ -120,27 +193,53 @@ handle('remove', id => {
 handle('nextHotp', id => { const a = find(id); a.counter++; a.updatedAt = Date.now(); changed(); });
 handle('exportQr', ids => Promise.all(otp.exportUris(ids.map(find)).map(u => QRCode.toDataURL(u, { width: 320, margin: 2 }))));
 
-handle('settings', () => ({ touchIdAvailable: process.platform === 'darwin' && systemPreferences.canPromptTouchID(), touchId: vault.touchId }));
-handle('setTouchId', async on => {
-  if (on) {
-    if (!(process.platform === 'darwin' && systemPreferences.canPromptTouchID())) throw new Error('Touch ID is not available');
-    await systemPreferences.promptTouchID('turn on Touch ID lock');
-  }
-  vault.touchId = !!on; changed(false);
-});
-
 handle('google:status', () => ({ signedIn: !!vault.google, email: vault.google?.email, lastSync: vault.google?.lastSync, error: syncError, syncing: !!syncing }));
 handle('google:signIn', async ({ passphrase }) => {
   if (String(passphrase || '').length < 8) throw new Error('Use a sync passphrase of at least 8 characters');
   // Set once by the developer. Google treats desktop-app client secrets as not secret, so shipping it is expected.
   const { clientId, clientSecret } = require('./google-oauth.json');
   if (!clientId || clientId.startsWith('PASTE')) throw new Error('Google sign-in is not set up in this build yet (src/google-oauth.json)');
-  const t = await drive.signIn(clientId, clientSecret);
+  let t;
+  try {
+    t = await drive.signIn(clientId, clientSecret);
+  } catch (e) {
+    // Someone is on our callback page in the browser; except for an abandoned tab
+    // (the timeout), it is helpful to put the app back in front.
+    if (!/timed out/.test(e.message)) backToApp();
+    throw e;
+  }
+  backToApp();
   vault.google = { clientId, clientSecret, refreshToken: t.refreshToken, email: t.email, passphrase };
   try { await sync(); } catch (e) { vault.google = null; saveVault(); throw e; }
 });
 handle('google:signOut', () => { vault.google = null; syncError = null; clearTimeout(syncTimer); changed(false); });
 handle('google:sync', () => sync().catch(e => { syncError = e.message; throw e; }));
+
+// ---------- Deleting the app's data ----------
+// Dragging a .app to the Trash cannot delete anything by itself on macOS, so the app
+// offers this explicitly; the Windows uninstaller also removes userData.
+handle('data:wipe', async () => {
+  // The encrypted copy in Drive is the one part a local wipe cannot reach.
+  if (vault.google) {
+    let token, remote;
+    try { token = await drive.accessToken(vault.google); remote = await drive.download(token); }
+    catch (e) { throw new Error(`Could not reach Google Drive to delete the backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
+    if (remote) {
+      try { await drive.remove(token, remote.id); }
+      catch (e) { throw new Error(`Could not delete the Google Drive backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
+    }
+    vault.google = null;
+  }
+  clearTimeout(syncTimer);
+  const dir = app.getPath('userData');
+  locked = true; // no code is readable while the files go away
+  vault = { accounts: [], google: null, lockEnabled: false, lockAfter: DEFAULT_AFTER };
+  removeNow(dir);
+  scheduleRemoval(dir); // also clears anything Electron rewrites while it shuts down
+  win?.webContents.send('locked');
+  setTimeout(() => app.quit(), 150); // let the reply reach the renderer first
+  return true;
+});
 
 // ---------- App ----------
 if (!app.requestSingleInstanceLock()) app.quit(); // two instances writing the vault would lose edits
@@ -149,9 +248,13 @@ app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
 app.whenReady().then(async () => {
   if (!safeStorage.isEncryptionAvailable()) { dialog.showErrorBox('Desktop Authenticator', 'Secure storage is not available on this system.'); return app.quit(); }
   try { loadVault(); } catch (e) { dialog.showErrorBox('Desktop Authenticator', `Could not unlock your accounts: ${e.message}`); return app.quit(); }
-  if (vault.touchId && systemPreferences.canPromptTouchID?.()) {
-    try { await systemPreferences.promptTouchID('unlock your verification codes'); } catch { return app.quit(); }
-  }
+  authAvailable = await deviceAuth.checkAvailability();
+  locked = lockOn(); // always start locked when the app lock is on
+  setInterval(() => {
+    if (!lockOn() || locked || scanningScreen || prompting) return;
+    if (shouldLock({ now: Date.now(), lastActivity, hiddenSince, after: lockAfter() })) lockNow();
+  }, 1000);
+  for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, lockNow);
   win = new BrowserWindow({
     width: 420, height: 680, minWidth: 360, minHeight: 420, title: 'Desktop Authenticator',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
@@ -159,6 +262,11 @@ app.whenReady().then(async () => {
   win.setMenuBarVisibility(false);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
+  win.on('hide', markHidden);
+  win.on('minimize', markHidden);
+  win.on('show', markVisible);
+  win.on('restore', markVisible);
+  win.on('focus', markVisible);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   scheduleSync(0);
   setInterval(() => scheduleSync(0), 5 * 60 * 1000);

@@ -28,11 +28,18 @@ function ask(title, html, ok = 'OK', cancel = 'Cancel') {
 
 // ---------- list ----------
 async function refresh() {
-  accounts = await api.list();
-  render();
-  const s = await api.googleStatus();
-  $('#syncBtn').className = `icon ${s.error ? 'err' : s.signedIn ? 'on' : ''}`;
-  $('#syncBtn').title = s.error ? `Sync problem: ${s.error}` : s.signedIn ? `Syncing with ${s.email}` : 'Google Drive sync (off)';
+  if (isLocked) return;
+  try {
+    accounts = await api.list();
+    render();
+    const s = await api.googleStatus();
+    $('#syncBtn').className = `icon ${s.error ? 'err' : s.signedIn ? 'on' : ''}`;
+    $('#syncBtn').title = s.error ? `Sync problem: ${s.error}` : s.signedIn ? `Syncing with ${s.email}` : 'Google Drive sync (off)';
+  } catch (e) {
+    // The lock can land between the check above and these calls; the lock screen
+    // already cleared the list, so a refused read is expected, not an error.
+    if (!/^Locked$/.test(errMsg(e))) throw e;
+  }
 }
 
 function render() {
@@ -47,14 +54,15 @@ function render() {
       </button>
       ${a.type === 'totp'
         ? '<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/></svg>'
-        : '<button class="icon next" title="Next code" aria-label="Next code">↻</button>'}
-      <button class="icon edit" title="Edit" aria-label="Edit ${esc(label(a))}">✎</button>
+        : '<button class="icon next" title="Next code" aria-label="Next code"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>'}
+      <button class="icon edit" title="Edit" aria-label="Edit ${esc(label(a))}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
     </div>`).join('');
   tick();
 }
 
 async function tick() {
-  for (const c of await api.codes()) {
+  if (isLocked) return;
+  for (const c of await api.codes().catch(() => [])) {
     const el = document.querySelector(`.card[data-id="${c.id}"]`);
     if (!el) continue;
     const h = c.code.length / 2;
@@ -179,18 +187,87 @@ async function syncFlow() {
   }
 }
 
-async function touchIdToggle() {
-  const s = await api.settings();
-  run(() => api.setTouchId(!s.touchId), s.touchId ? 'Touch ID lock off' : 'Touch ID lock on').then(updateMenu);
+const LOCK_AFTER = [[0, 'Immediately'], [10, 'After 10 seconds'], [30, 'After 30 seconds'], [60, 'After 1 minute'], [600, 'After 10 minutes']];
+
+async function appLockFlow() {
+  const s = await api.lockStatus();
+  if (!s.available) {
+    await ask('App lock', '<p class="hint">App lock uses <b>Touch ID</b> on Mac and <b>Windows Hello</b> on Windows, and it is not set up on this computer yet. Add a fingerprint in <b>System Settings › Touch ID &amp; Password</b> (Mac) or a PIN or fingerprint in <b>Settings › Accounts › Sign-in options</b> (Windows), then reopen the app.</p>', null, 'Close');
+    return;
+  }
+  const [v, fd] = await ask('App lock', `
+    <p class="hint">Your codes are hidden until ${esc(s.method)} confirms it is you.</p>
+    <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Lock the app</label>
+    <label>Lock after<select name="after">${LOCK_AFTER.map(([sec, text]) => `<option value="${sec}" ${s.after === sec ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
+    <p class="hint">With Immediately, the app locks as soon as it is minimized or hidden. It also locks when it opens, and when your computer sleeps or its screen locks.</p>`, 'Save', 'Close');
+  if (v === 'ok') run(() => api.setLock({ enabled: fd.get('enabled') === 'on', after: Number(fd.get('after')) }), 'Saved').then(updateMenu);
 }
 
 async function updateMenu() {
-  const s = await api.settings();
-  $('#touchIdItem').hidden = !s.touchIdAvailable;
-  $('#touchIdItem').textContent = `${s.touchId ? '✓ ' : ''}Lock with Touch ID`;
+  const s = await api.lockStatus();
+  $('#lockNowItem').hidden = !s.enabled;
+  $('#appLockItem').textContent = `${s.enabled ? '✓ ' : ''}App lock…`;
 }
 
-const menuActions = { export: exportFlow, sync: syncFlow, touchid: touchIdToggle };
+// Deleting the app cannot delete its files on macOS (a .app in the Trash runs no
+// code), so this is the explicit path; the Windows uninstaller does it automatically.
+async function wipeFlow() {
+  const s = await api.googleStatus();
+  const driveNote = s.signedIn
+    ? `<p class="hint">The encrypted backup in <b>${esc(s.email || 'your Google Drive')}</b> is deleted too, so it cannot bring the accounts back later.</p>`
+    : '';
+  const [v, fd] = await ask('Delete all data', `
+    <p class="hint">This permanently deletes <b>every account in this app</b>, its settings and its stored files, then quits.</p>
+    ${driveNote}
+    <p class="hint">There is no undo, and these codes cannot be restored from anywhere. Make sure you can still sign in to those services another way.</p>
+    <label>Type DELETE to confirm<input name="confirm" autocomplete="off" spellcheck="false"></label>`,
+    'Delete and quit', 'Cancel');
+  if (v !== 'ok') return;
+  if (String(fd.get('confirm') || '').trim().toUpperCase() !== 'DELETE') { toast('Type DELETE to confirm'); return; }
+  run(() => api.wipeData(), 'Deleting your data…');
+}
+
+const menuActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow(), wipe: wipeFlow };
+
+// ---------- lock screen ----------
+let isLocked = false, prompting = false, promptedOnce = false;
+async function showLock() {
+  if (isLocked) return;
+  isLocked = true;
+  promptedOnce = false;
+  accounts = [];
+  $('#list').innerHTML = ''; // drop codes from the page, not just hide them
+  closePopups();
+  if ($('#dlg').open) $('#dlg').close(); // also stops the camera if scanning
+  const s = await api.lockStatus();
+  const method = s.method || 'your device';
+  $('#lockMethod').textContent = method;
+  $('#lockAuth').textContent = `Unlock with ${method}`;
+  $('#lockMsg').textContent = '';
+  $('#lock').hidden = false;
+  if (document.hasFocus()) tryUnlock(true); else $('#lockAuth').focus();
+}
+function hideLock() { isLocked = false; $('#lock').hidden = true; refresh(); updateMenu(); }
+async function tryUnlock(auto = false) {
+  if (!isLocked || prompting || (auto && promptedOnce)) return;
+  promptedOnce = true;
+  prompting = true;
+  $('#lockMsg').textContent = '';
+  try {
+    if (await api.unlock()) hideLock();
+    else $('#lockMsg').textContent = 'Not verified. Try again.';
+  } catch (e) { $('#lockMsg').textContent = errMsg(e); }
+  finally { prompting = false; }
+}
+$('#lockAuth').addEventListener('click', () => tryUnlock(false));
+addEventListener('focus', () => { if (isLocked) tryUnlock(true); });
+api.onLocked(showLock);
+
+// Real input keeps the app unlocked; reported at most every 15 s.
+let lastPing = 0;
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  addEventListener(ev, () => { if (!isLocked && Date.now() - lastPing > 15_000) { lastPing = Date.now(); api.activity().catch(() => {}); } }, { passive: true });
+}
 
 function wirePopup(btn, pop, actions) {
   btn.addEventListener('click', e => { e.stopPropagation(); const open = pop.hidden; closePopups(); pop.hidden = !open; });
@@ -206,5 +283,4 @@ $('#syncBtn').addEventListener('click', syncFlow);
 $('#search').addEventListener('input', render);
 api.onChanged(refresh);
 setInterval(tick, 1000);
-refresh();
-updateMenu();
+api.lockStatus().then(s => (s.locked ? showLock() : (refresh(), updateMenu())));
