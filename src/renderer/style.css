@@ -1,21 +1,78 @@
 :root {
-  --bg: #f6f7f9; --card: #fff; --text: #1c1f24; --muted: #6b7280; --line: #e3e6ea;
-  --accent: #2563eb; --danger: #c62828; --warn: #b45309;
+  --bg: #f6f7f9; --card: #fff; --field: #fff; --text: #1c1f24; --muted: #5f6672; --line: #e3e6ea; --line-strong: #cdd2d9;
+  --hover: #eef0f3; --press: #e4e7eb;
+  --accent: #2563eb; --accent-hover: #1d4fd7; --accent-press: #1a45bd; --on-accent: #fff;
+  --accent-ring: color-mix(in srgb, var(--accent) 28%, transparent);
+  --danger: #c62828; --danger-tint: color-mix(in srgb, var(--danger) 9%, transparent); --warn: #b45309;
+  --r-control: 8px; --h-control: 36px;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #15171a; --card: #1f2226; --text: #e8eaed; --muted: #9aa0a6; --line: #30343a; --accent: #7aa7ff; --danger: #ff7a7a; --warn: #f2b45a; }
+  :root {
+    --bg: #15171a; --card: #1f2226; --field: #17191c; --text: #e8eaed; --muted: #a2a8b0; --line: #30343a; --line-strong: #444a52;
+    --hover: #2a2e33; --press: #33383e;
+    --accent: #7aa7ff; --accent-hover: #93b8ff; --accent-press: #a9c6ff; --on-accent: #0b1a33;
+    --danger: #ff7a7a; --warn: #f2b45a;
+  }
 }
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); caret-color: var(--accent); }
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border: 3px solid var(--bg); border-radius: 10px; }
 button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+button svg { display: block; flex: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-header { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
-#search { flex: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--text); font: inherit; }
-.icon { width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; font-size: 18px; flex: none; }
-.icon:hover { background: var(--line); }
-#syncBtn { color: var(--muted); }
+/* ---------- text fields ---------- */
+#search, dialog input:not([type=checkbox]), dialog select, dialog textarea, #lockPw {
+  width: 100%; min-height: var(--h-control); padding: 8px 11px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  background: var(--field); color: var(--text); font: inherit;
+  transition: border-color .15s, box-shadow .15s;
+}
+#search:hover, dialog input:not([type=checkbox]):hover, dialog select:hover, dialog textarea:hover, #lockPw:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line-strong)); }
+#search:focus, dialog input:not([type=checkbox]):focus, dialog select:focus, dialog textarea:focus, #lockPw:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
+}
+::placeholder { color: var(--muted); opacity: 1; }
+dialog textarea { resize: vertical; line-height: 1.45; }
+dialog select {
+  appearance: none; padding-right: 32px; cursor: pointer;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a919b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center;
+}
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+input[type=search]::-webkit-search-cancel-button { cursor: pointer; }
+
+/* ---------- buttons ---------- */
+.actions button, button.danger, #lockForm button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--h-control); padding: 0 16px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  background: var(--card); color: var(--text); font-weight: 500;
+  transition: background-color .15s, border-color .15s, transform .08s;
+}
+.actions button:hover, #lockForm button:hover { background: var(--hover); }
+.actions button:active, button.danger:active, #lockForm button:active { transform: translateY(1px); background: var(--press); }
+button.primary, #lockForm button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover, #lockForm button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary:active, #lockForm button.primary:active { background: var(--accent-press); border-color: var(--accent-press); }
+button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line-strong)); background: transparent; margin-top: 10px; }
+button.danger:hover { background: var(--danger-tint); }
+
+.icon {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: var(--r-control); background: transparent; color: var(--muted); flex: none;
+  transition: background-color .15s, color .15s;
+}
+.icon:hover { background: var(--hover); color: var(--text); }
+.icon:active { background: var(--press); }
+
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.search { position: relative; flex: 1; margin-right: 4px; color: var(--muted); }
+.search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+#search { min-height: 34px; padding-left: 33px; }
 #syncBtn.on { color: var(--accent); }
 #syncBtn.err { color: var(--danger); }
 
@@ -34,28 +91,28 @@ header { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding:
 #empty { text-align: center; padding: 60px 32px; color: var(--muted); }
 #empty h2 { color: var(--text); font-weight: 500; }
 
-#fab { position: fixed; right: 20px; bottom: 20px; width: 56px; height: 56px; border: 0; border-radius: 16px; background: var(--accent); color: #fff; font-size: 30px; box-shadow: 0 4px 12px #0004; }
-.popup { position: fixed; z-index: 3; min-width: 220px; padding: 6px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #0003; }
-.popup button { display: block; width: 100%; padding: 10px 16px; border: 0; background: none; text-align: left; }
-.popup button:hover { background: var(--line); }
+#fab { position: fixed; right: 20px; bottom: 20px; display: grid; place-items: center; width: 54px; height: 54px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--accent) 55%, #0000), 0 2px 4px #0002; transition: background-color .15s, transform .12s; }
+#fab:hover { background: var(--accent-hover); }
+#fab:active { transform: scale(.96); background: var(--accent-press); }
+.popup { position: fixed; z-index: 3; min-width: 220px; padding: 5px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #0003; }
+.popup button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.popup button:hover { background: var(--hover); }
+.popup button:active { background: var(--press); }
 #menu { top: 52px; right: 12px; }
 #addMenu { right: 20px; bottom: 86px; }
 
 dialog { width: min(380px, 92vw); max-height: 86vh; border: 0; border-radius: 14px; padding: 20px; background: var(--card); color: var(--text); box-shadow: 0 10px 40px #0005; }
 dialog::backdrop { background: #0006; }
 dialog h2 { margin: 0 0 12px; font-size: 18px; font-weight: 500; }
-dialog label { display: block; margin: 10px 0; color: var(--muted); }
-dialog input:not([type=checkbox]), dialog select, dialog textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
-dialog label.check { display: flex; gap: 8px; align-items: center; color: var(--text); }
+dialog label { display: block; margin: 12px 0; color: var(--muted); font-size: 13px; font-weight: 500; }
+dialog label > :is(input, select, textarea) { display: block; margin-top: 6px; font-size: 14px; font-weight: 400; }
+dialog label.check { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 14px; font-weight: 400; cursor: pointer; }
 dialog figure { margin: 12px 0; text-align: center; }
 dialog img { width: 260px; max-width: 100%; border-radius: 8px; background: #fff; }
 dialog figcaption { color: var(--muted); }
 .hint { color: var(--muted); }
 .warn { color: var(--warn); }
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.actions button, .danger { padding: 8px 16px; border: 1px solid var(--line); border-radius: 18px; background: none; }
-.primary { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
-.danger { color: var(--danger); margin-top: 8px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); max-width: 80vw; padding: 10px 16px; border-radius: 8px; background: #222; color: #fff; opacity: 0; pointer-events: none; transition: .2s; z-index: 10; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -65,7 +122,11 @@ dialog figcaption { color: var(--muted); }
 /* lock screen */
 #lock { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg, Canvas); }
 #lock[hidden] { display: none; }
-#lockForm { display: grid; gap: 12px; width: min(300px, 85vw); text-align: center; }
-#lockForm h1 { font-size: 1.15rem; margin: 0; }
+#lockForm { display: grid; gap: 10px; width: min(300px, 85vw); text-align: center; }
+#lockForm h1 { font-size: 1.15rem; font-weight: 600; margin: 0; }
+#lockForm .hint { margin: 0 0 8px; }
+#lockForm button { width: 100%; min-height: 40px; }
+#lockPw { min-height: 40px; text-align: center; letter-spacing: .08em; }
+#lockPw::placeholder { letter-spacing: 0; }
 #lockForm [hidden] { display: none; }
 #lockMsg { min-height: 1.3em; margin: 0; color: var(--danger); }
