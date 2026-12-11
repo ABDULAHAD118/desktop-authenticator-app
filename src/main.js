@@ -114,7 +114,7 @@ function scheduleSync(delay = 2000) {
 
 // ---------- IPC ----------
 // While locked, only the unlock channels answer, so no code or account name leaves this process.
-const OPEN_WHEN_LOCKED = new Set(['lock:status', 'lock:unlock']);
+const OPEN_WHEN_LOCKED = new Set(['lock:status', 'lock:unlock', 'app:info', 'update:status']);
 const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => {
   if (locked && !OPEN_WHEN_LOCKED.has(ch)) throw new Error('Locked');
   return fn(...args);
