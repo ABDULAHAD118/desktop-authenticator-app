@@ -82,6 +82,16 @@ function readQr(img) {
 }
 
 // ---------- Google Drive sync ----------
+// Chrome will not let a page close a tab it did not open, so bring the app forward
+// when the browser hands the sign-in back.
+function backToApp() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
+  win.focus();
+}
+
 function sync() {
   if (!vault.google) return Promise.resolve();
   return syncing ??= (async () => {
@@ -188,7 +198,16 @@ handle('google:signIn', async ({ passphrase }) => {
   // Set once by the developer. Google treats desktop-app client secrets as not secret, so shipping it is expected.
   const { clientId, clientSecret } = require('./google-oauth.json');
   if (!clientId || clientId.startsWith('PASTE')) throw new Error('Google sign-in is not set up in this build yet (src/google-oauth.json)');
-  const t = await drive.signIn(clientId, clientSecret);
+  let t;
+  try {
+    t = await drive.signIn(clientId, clientSecret);
+  } catch (e) {
+    // Someone is on our callback page in the browser; except for an abandoned tab
+    // (the timeout), it is helpful to put the app back in front.
+    if (!/timed out/.test(e.message)) backToApp();
+    throw e;
+  }
+  backToApp();
   vault.google = { clientId, clientSecret, refreshToken: t.refreshToken, email: t.email, passphrase };
   try { await sync(); } catch (e) { vault.google = null; saveVault(); throw e; }
 });

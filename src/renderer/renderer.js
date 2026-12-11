@@ -29,11 +29,17 @@ function ask(title, html, ok = 'OK', cancel = 'Cancel') {
 // ---------- list ----------
 async function refresh() {
   if (isLocked) return;
-  accounts = await api.list();
-  render();
-  const s = await api.googleStatus();
-  $('#syncBtn').className = `icon ${s.error ? 'err' : s.signedIn ? 'on' : ''}`;
-  $('#syncBtn').title = s.error ? `Sync problem: ${s.error}` : s.signedIn ? `Syncing with ${s.email}` : 'Google Drive sync (off)';
+  try {
+    accounts = await api.list();
+    render();
+    const s = await api.googleStatus();
+    $('#syncBtn').className = `icon ${s.error ? 'err' : s.signedIn ? 'on' : ''}`;
+    $('#syncBtn').title = s.error ? `Sync problem: ${s.error}` : s.signedIn ? `Syncing with ${s.email}` : 'Google Drive sync (off)';
+  } catch (e) {
+    // The lock can land between the check above and these calls; the lock screen
+    // already cleared the list, so a refused read is expected, not an error.
+    if (!/^Locked$/.test(errMsg(e))) throw e;
+  }
 }
 
 function render() {

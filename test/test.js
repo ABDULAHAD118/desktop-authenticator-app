@@ -28,4 +28,11 @@ assert.ok(t.shouldLock({ now: at + 10_000, lastActivity: at, hiddenSince: null, 
 assert.ok(t.shouldLock({ now: at, lastActivity: at, hiddenSince: at, after: 0 })); // hidden + Immediately
 assert.ok(!t.shouldLock({ now: at + 9_999, lastActivity: at, hiddenSince: at, after: 10 }));
 assert.ok(t.shouldLock({ now: at + 10_000, lastActivity: at, hiddenSince: at, after: 10 }));
+// Google sign-in callback page served by the loopback server
+const d = require('../src/drive');
+assert.match(d.callbackPage(true), /Google sign-in complete/);
+assert.match(d.callbackPage(true), /prefers-color-scheme: dark/);
+const errPage = d.callbackPage(false, '<img src=x onerror=alert(1)>');
+assert.match(errPage, /Google sign-in failed/);
+assert.ok(!errPage.includes('<img'), 'the callback page must escape the reason');
 console.log('all tests passed');
