@@ -33,7 +33,7 @@ function trashCommand(bundle, home = os.homedir(), pid = process.pid) {
 sleep 1
 rm -rf -- "$3"
 mv -- "$2" "$3" 2>/dev/null || rm -rf -- "$2"`;
-  return ['/bin/sh', ['-c', script, 'sh', String(pid), bundle, path.join(home, '.Trash', path.basename(bundle))]];
+  return ['/bin/sh', ['-c', script, 'sh', String(pid), bundle, path.posix.join(home, '.Trash', path.basename(bundle))]];
 }
 
 function moveToTrash(bundle, home = os.homedir()) {
