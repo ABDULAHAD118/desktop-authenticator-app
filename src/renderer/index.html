@@ -15,7 +15,8 @@
   <div id="menu" class="popup" role="menu" hidden>
     <button role="menuitem" data-act="export">Transfer accounts</button>
     <button role="menuitem" data-act="sync">Google Drive sync</button>
-    <button role="menuitem" data-act="touchid" id="touchIdItem" hidden>Lock with Touch ID</button>
+    <button role="menuitem" data-act="lockNow" id="lockNowItem" hidden>Lock now</button>
+    <button role="menuitem" data-act="appLock" id="appLockItem">App lock…</button>
   </div>
 
   <main id="list" aria-live="off"></main>
@@ -32,6 +33,17 @@
     <button role="menuitem" data-act="paste">Paste a setup link</button>
   </div>
   <button id="fab" aria-label="Add a code" aria-haspopup="menu">+</button>
+
+  <section id="lock" hidden aria-labelledby="lockTitle">
+    <form id="lockForm">
+      <h1 id="lockTitle">Desktop Authenticator is locked</h1>
+      <p class="hint">Enter your app password to see your codes.</p>
+      <input id="lockPw" type="password" autocomplete="current-password" aria-label="App password" placeholder="App password">
+      <button class="primary" type="submit">Unlock</button>
+      <button id="lockTouch" type="button" hidden>Use Touch ID</button>
+      <p id="lockMsg" role="alert"></p>
+    </form>
+  </section>
 
   <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
   <div id="toast" role="status"></div>

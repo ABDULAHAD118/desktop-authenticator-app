@@ -14,4 +14,13 @@ assert.deepStrictEqual(o.decryptVault(enc, 'passphrase1'), [a]);
 assert.throws(() => o.decryptVault(enc, 'wrong-pass'), /Wrong sync passphrase/);
 const m = o.merge([{ id: 'b', ...a, updatedAt: 1 }, { id: 'c', name: 'n', updatedAt: 5 }], [{ id: 'a', ...a, updatedAt: 2 }, { id: 'c', deleted: true, updatedAt: 9 }]);
 assert.deepStrictEqual(m.filter(x => !x.deleted).map(x => x.id), ['a']); // dedupe keeps smaller id, tombstone wins
+// app lock
+const lk = require('../src/lock');
+const L = lk.makeLock('1234');
+assert.ok(lk.checkLock(L, '1234'));
+assert.ok(!lk.checkLock(L, '12345'));
+assert.ok(!lk.checkLock(null, '1234'));
+assert.strictEqual(lk.retryDelay(4), 0);
+assert.strictEqual(lk.retryDelay(5), 30_000);
+assert.strictEqual(lk.retryDelay(20), 15 * 60_000);
 console.log('all tests passed');

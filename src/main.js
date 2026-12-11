@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, clipboard, desktopCapturer, dialog, nativeImage, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, clipboard, desktopCapturer, dialog, nativeImage, systemPreferences, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -7,10 +7,24 @@ const QRCode = require('qrcode');
 const otp = require('./otp');
 const drive = require('./drive');
 const updater = require('./updater');
+const { makeLock, checkLock, retryDelay } = require('./lock');
 
 // Secrets never leave this process except encrypted (OS keychain locally, passphrase for Drive).
-let vault = { accounts: [], google: null, touchId: false };
+let vault = { accounts: [], google: null, touchId: false, lock: null }; // lock: { salt, hash } of the app password
 let win, syncTimer, syncing = null, syncError = null;
+
+// ---------- App lock ----------
+const LOCK_AFTER_MS = 5 * 60 * 1000;
+let locked = false, lastActivity = Date.now(), failedUnlocks = 0, retryAt = 0;
+const lockOn = () => !!(vault.lock || vault.touchId);
+const touchIdReady = () => process.platform === 'darwin' && !!systemPreferences.canPromptTouchID?.();
+const passwordOk = pw => checkLock(vault.lock, pw);
+function lockNow() {
+  if (!lockOn() || locked) return;
+  locked = true;
+  win?.webContents.send('locked');
+}
+function unlocked() { locked = false; failedUnlocks = 0; lastActivity = Date.now(); }
 const vaultPath = () => path.join(app.getPath('userData'), 'vault.bin');
 
 function loadVault() {
@@ -69,7 +83,43 @@ function scheduleSync(delay = 2000) {
 }
 
 // ---------- IPC ----------
-const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => fn(...args));
+// While locked, only the unlock channels answer, so no code or account name leaves this process.
+const OPEN_WHEN_LOCKED = new Set(['lock:status', 'lock:unlock', 'lock:touchId']);
+const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => {
+  if (locked && !OPEN_WHEN_LOCKED.has(ch)) throw new Error('Locked');
+  return fn(...args);
+});
+
+handle('lock:status', () => ({ locked, enabled: lockOn(), hasPassword: !!vault.lock, touchId: vault.touchId && touchIdReady(), touchIdAvailable: touchIdReady() }));
+handle('lock:unlock', pw => {
+  if (!locked) return;
+  if (Date.now() < retryAt) throw new Error(`Too many tries. Wait ${Math.ceil((retryAt - Date.now()) / 1000)} seconds.`);
+  if (!passwordOk(pw)) {
+    retryAt = Date.now() + retryDelay(++failedUnlocks);
+    throw new Error('Wrong password');
+  }
+  unlocked();
+});
+handle('lock:touchId', async () => {
+  if (!locked) return;
+  if (!(vault.touchId && touchIdReady())) throw new Error('Touch ID is not available');
+  await systemPreferences.promptTouchID('unlock your verification codes');
+  unlocked();
+});
+handle('lock:activity', () => { lastActivity = Date.now(); }); // sent on real input only; the 1s code refresh must not keep the app unlocked
+handle('lock:now', () => lockNow());
+handle('lock:set', ({ password, touchId }) => {
+  if (String(password || '').length < 4) throw new Error('Use a password of at least 4 characters');
+  vault.lock = makeLock(password);
+  vault.touchId = !!touchId && touchIdReady();
+  changed(false);
+});
+handle('lock:setTouchId', on => { if (!vault.lock) throw new Error('Set an app password first'); vault.touchId = !!on && touchIdReady(); changed(false); });
+handle('lock:off', password => {
+  if (vault.lock && !passwordOk(password)) throw new Error('Wrong password');
+  vault.lock = null; vault.touchId = false;
+  changed(false);
+});
 
 handle('list', () => live().map(({ id, issuer, name, type }) => ({ id, issuer, name, type })));
 handle('codes', () => {
@@ -120,15 +170,6 @@ handle('remove', id => {
 handle('nextHotp', id => { const a = find(id); a.counter++; a.updatedAt = Date.now(); changed(); });
 handle('exportQr', ids => Promise.all(otp.exportUris(ids.map(find)).map(u => QRCode.toDataURL(u, { width: 320, margin: 2 }))));
 
-handle('settings', () => ({ touchIdAvailable: process.platform === 'darwin' && systemPreferences.canPromptTouchID(), touchId: vault.touchId }));
-handle('setTouchId', async on => {
-  if (on) {
-    if (!(process.platform === 'darwin' && systemPreferences.canPromptTouchID())) throw new Error('Touch ID is not available');
-    await systemPreferences.promptTouchID('turn on Touch ID lock');
-  }
-  vault.touchId = !!on; changed(false);
-});
-
 handle('google:status', () => ({ signedIn: !!vault.google, email: vault.google?.email, lastSync: vault.google?.lastSync, error: syncError, syncing: !!syncing }));
 handle('google:signIn', async ({ passphrase }) => {
   if (String(passphrase || '').length < 8) throw new Error('Use a sync passphrase of at least 8 characters');
@@ -149,9 +190,9 @@ app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
 app.whenReady().then(async () => {
   if (!safeStorage.isEncryptionAvailable()) { dialog.showErrorBox('Desktop Authenticator', 'Secure storage is not available on this system.'); return app.quit(); }
   try { loadVault(); } catch (e) { dialog.showErrorBox('Desktop Authenticator', `Could not unlock your accounts: ${e.message}`); return app.quit(); }
-  if (vault.touchId && systemPreferences.canPromptTouchID?.()) {
-    try { await systemPreferences.promptTouchID('unlock your verification codes'); } catch { return app.quit(); }
-  }
+  locked = lockOn(); // always start locked when the app lock is on
+  setInterval(() => { if (Date.now() - lastActivity > LOCK_AFTER_MS) lockNow(); }, 10_000);
+  for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, lockNow);
   win = new BrowserWindow({
     width: 420, height: 680, minWidth: 360, minHeight: 420, title: 'Desktop Authenticator',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },

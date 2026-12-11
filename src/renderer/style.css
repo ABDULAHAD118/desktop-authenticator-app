@@ -61,3 +61,11 @@ dialog figcaption { color: var(--muted); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 #cam { display: block; width: 100%; border-radius: 8px; background: #000; transform: scaleX(-1); } /* mirrored like a selfie view */
+
+/* lock screen */
+#lock { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg, Canvas); }
+#lock[hidden] { display: none; }
+#lockForm { display: grid; gap: 12px; width: min(300px, 85vw); text-align: center; }
+#lockForm h1 { font-size: 1.15rem; margin: 0; }
+#lockForm [hidden] { display: none; }
+#lockMsg { min-height: 1.3em; margin: 0; color: var(--danger); }
