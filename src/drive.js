@@ -82,6 +82,19 @@ async function req(url, opts) {
   return text;
 }
 
+// Everything the loopback server reads out of Google's redirect, kept pure so the
+// authorization code (not just "it worked") is what reaches the token request.
+function readCallback(params, state) {
+  const code = params.get('code');
+  const denied = params.get('error');
+  const ok = params.get('state') === state && !!code;
+  return {
+    ok,
+    code: ok ? code : null,
+    detail: denied === 'access_denied' ? 'The request was cancelled in the browser.' : params.get('error_description') || denied || 'The response did not match the request this app made.',
+  };
+}
+
 async function signIn(clientId, clientSecret) {
   const verifier = b64u(crypto.randomBytes(32));
   const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
@@ -92,17 +105,15 @@ async function signIn(clientId, clientSecret) {
     const srv = http.createServer((rq, rs) => {
       const u = new URL(rq.url, 'http://127.0.0.1');
       if (u.pathname !== '/') { rs.writeHead(404).end(); return; }
-      const ok = u.searchParams.get('state') === state && !!u.searchParams.get('code');
-      const denied = u.searchParams.get('error');
-      const detail = denied === 'access_denied' ? 'The request was cancelled in the browser.' : u.searchParams.get('error_description') || denied || 'The response did not match the request this app made.';
+      const cb = readCallback(u.searchParams, state);
       rs.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
-      }).end(callbackPage(ok, detail));
+      }).end(callbackPage(cb.ok, cb.detail));
       srv.close(); clearTimeout(timer);
-      ok ? resolve(ok) : reject(new Error(`Google sign-in failed: ${denied || 'invalid response'}`));
+      cb.ok ? resolve(cb.code) : reject(new Error(`Google sign-in failed: ${u.searchParams.get('error') || 'invalid response'}`));
     });
     timer = setTimeout(() => { srv.close(); reject(new Error('Google sign-in timed out')); }, 5 * 60 * 1000);
     srv.on('error', reject);
@@ -158,4 +169,4 @@ async function upload(token, body, id) {
   });
 }
 
-module.exports = { signIn, accessToken, download, upload, callbackPage };
+module.exports = { signIn, accessToken, download, upload, callbackPage, readCallback };

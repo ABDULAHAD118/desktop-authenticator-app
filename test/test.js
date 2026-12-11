@@ -35,4 +35,12 @@ assert.match(d.callbackPage(true), /prefers-color-scheme: dark/);
 const errPage = d.callbackPage(false, '<img src=x onerror=alert(1)>');
 assert.match(errPage, /Google sign-in failed/);
 assert.ok(!errPage.includes('<img'), 'the callback page must escape the reason');
+// The callback must hand the authorization code to the token request, not a boolean.
+const cbOk = d.readCallback(new URLSearchParams({ state: 's1', code: '4/abc' }), 's1');
+assert.deepStrictEqual(cbOk, { ok: true, code: '4/abc', detail: cbOk.detail });
+const cbBadState = d.readCallback(new URLSearchParams({ state: 'other', code: '4/abc' }), 's1');
+assert.strictEqual(cbBadState.ok, false);
+assert.strictEqual(cbBadState.code, null);
+const cbDenied = d.readCallback(new URLSearchParams({ state: 's1', error: 'access_denied' }), 's1');
+assert.strictEqual(cbDenied.detail, 'The request was cancelled in the browser.');
 console.log('all tests passed');
