@@ -60,6 +60,16 @@ function saveVault() {
   fs.renameSync(tmp, vaultPath()); // atomic: a crash mid-write never loses the vault
 }
 
+// Sync problems are otherwise only a toast that goes away, which makes them impossible
+// to report. No secrets go in here — just what happened, and when.
+function logSync(line) {
+  try {
+    const f = path.join(app.getPath('userData'), 'sync.log');
+    try { if (fs.statSync(f).size > 64 * 1024) fs.writeFileSync(f, ''); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} ${line}\n`);
+  } catch {}
+}
+
 const live = () => vault.accounts.filter(a => !a.deleted);
 const find = id => { const a = live().find(x => x.id === id); if (!a) throw new Error('Account not found'); return a; };
 function changed(sync = true) { saveVault(); win?.webContents.send('changed'); if (sync) scheduleSync(); }
@@ -207,14 +217,22 @@ handle('google:signIn', async ({ passphrase }) => {
     // Someone is on our callback page in the browser; except for an abandoned tab
     // (the timeout), it is helpful to put the app back in front.
     if (!/timed out/.test(e.message)) backToApp();
+    logSync(`sign-in failed: ${e.message}`);
     throw e;
   }
   backToApp();
   vault.google = { clientId, clientSecret, refreshToken: t.refreshToken, email: t.email, passphrase };
-  try { await sync(); } catch (e) { vault.google = null; saveVault(); throw e; }
+  logSync(`signed in as ${t.email}`);
+  try { await sync(); }
+  catch (e) {
+    // Signing in must not leave the app half-connected, but the restored accounts stay.
+    logSync(`first sync failed: ${e.message}`);
+    vault.google = null; syncError = e.message; saveVault(); changed(false); throw e;
+  }
+  logSync(`signed in as ${t.email}: ${live().length} accounts synced`);
 });
-handle('google:signOut', () => { vault.google = null; syncError = null; clearTimeout(syncTimer); changed(false); });
-handle('google:sync', () => sync().catch(e => { syncError = e.message; throw e; }));
+handle('google:signOut', () => { logSync('signed out'); vault.google = null; syncError = null; clearTimeout(syncTimer); changed(false); });
+handle('google:sync', () => sync().catch(e => { logSync(`sync failed: ${e.message}`); syncError = e.message; throw e; }));
 
 // ---------- Settings page ----------
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, installed: app.isPackaged }));
