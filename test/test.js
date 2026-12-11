@@ -60,4 +60,9 @@ const [winCmd, winArgs, winHide] = w.removalCommand('C:\\Users\\x\\AppData\\Roam
 assert.strictEqual(winCmd, 'cmd.exe');
 assert.match(winArgs[3], /rmdir \/s \/q "C:\\Users\\x\\AppData\\Roaming\\Desktop Authenticator"/);
 assert.strictEqual(winHide, true);
+// Settings page: the gear replaces the popup menu and lists every option
+const html = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
+assert.match(html, /id="settingsBtn"/);
+for (const act of ['appLock', 'lockNow', 'sync', 'export', 'update', 'wipe']) assert.match(html, new RegExp(`data-act="${act}"`));
+assert.ok(!/id="menu"/.test(html), 'the popup menu is gone');
 console.log('all tests passed');

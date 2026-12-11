@@ -76,6 +76,27 @@ header { position: sticky; top: 0; z-index: 2; display: flex; align-items: cente
 #syncBtn.on { color: var(--accent); }
 #syncBtn.err { color: var(--danger); }
 
+/* ---------- settings page ---------- */
+#settings { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--bg); overflow-y: auto; }
+#settings[hidden] { display: none; }
+.pagehead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 10px 12px 10px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.pagehead h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.rows { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  padding: 12px 14px; text-align: left; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px;
+  transition: background-color .15s, border-color .15s;
+}
+.row:hover { background: var(--hover); }
+.row:active { background: var(--press); }
+.rowtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-weight: 500; }
+.rowtext small { color: var(--muted); font-weight: 400; font-size: 12px; line-height: 1.35; }
+.row .chev { color: var(--muted); }
+.row:disabled { opacity: .55; }
+.row.is-danger .rowtext { color: var(--danger); }
+.row.is-danger:hover { background: var(--danger-tint); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+
 #list { padding: 4px 0 90px; }
 .card { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--card); }
 .info { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; }
@@ -98,9 +119,6 @@ header { position: sticky; top: 0; z-index: 2; display: flex; align-items: cente
 .popup button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .popup button:hover { background: var(--hover); }
 .popup button:active { background: var(--press); }
-.popup .sep { height: 1px; margin: 5px 8px; background: var(--line); }
-.popup button.danger { color: var(--danger); }
-#menu { top: 52px; right: 12px; }
 #addMenu { right: 20px; bottom: 86px; }
 
 dialog { width: min(380px, 92vw); max-height: 86vh; border: 0; border-radius: 14px; padding: 20px; background: var(--card); color: var(--text); box-shadow: 0 10px 40px #0005; }

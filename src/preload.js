@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   googleStatus: call('google:status'), googleSignIn: call('google:signIn'),
   googleSignOut: call('google:signOut'), googleSync: call('google:sync'),
   wipeData: call('data:wipe'),
+  appInfo: call('app:info'), updateStatus: call('update:status'), updateCheck: call('update:check'),
   onChanged: fn => ipcRenderer.on('changed', () => fn()),
   onLocked: fn => ipcRenderer.on('locked', () => fn()),
+  onUpdateStatus: fn => ipcRenderer.on('update:status', (_e, s) => fn(s)),
 });
