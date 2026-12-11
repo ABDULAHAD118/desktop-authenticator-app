@@ -98,6 +98,8 @@ header { position: sticky; top: 0; z-index: 2; display: flex; align-items: cente
 .popup button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .popup button:hover { background: var(--hover); }
 .popup button:active { background: var(--press); }
+.popup .sep { height: 1px; margin: 5px 8px; background: var(--line); }
+.popup button.danger { color: var(--danger); }
 #menu { top: 52px; right: 12px; }
 #addMenu { right: 20px; bottom: 86px; }
 

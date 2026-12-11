@@ -1,4 +1,7 @@
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const o = require('../src/otp');
 const k = o.b32encode(Buffer.from('12345678901234567890'));
 assert.deepStrictEqual([0, 1, 2].map(c => o.hotp(k, c)), ['755224', '287082', '359152']); // RFC 4226
@@ -43,4 +46,18 @@ assert.strictEqual(cbBadState.ok, false);
 assert.strictEqual(cbBadState.code, null);
 const cbDenied = d.readCallback(new URLSearchParams({ state: 's1', error: 'access_denied' }), 's1');
 assert.strictEqual(cbDenied.detail, 'The request was cancelled in the browser.');
+// Deleting the app's data
+const w = require('../src/wipe');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wipe-test-'));
+fs.writeFileSync(path.join(tmpDir, 'vault.bin'), 'secret');
+assert.ok(w.removeNow(tmpDir), 'the folder should be removable');
+assert.ok(!fs.existsSync(tmpDir));
+const [macCmd, macArgs, macHide] = w.removalCommand('/Users/x/Library/Application Support/Desktop Authenticator', 'darwin');
+assert.strictEqual(macCmd, '/bin/sh');
+assert.ok(macArgs.includes('/Users/x/Library/Application Support/Desktop Authenticator'), 'the path must be passed as an argument, never spliced into a shell string');
+assert.strictEqual(macHide, false);
+const [winCmd, winArgs, winHide] = w.removalCommand('C:\\Users\\x\\AppData\\Roaming\\Desktop Authenticator', 'win32');
+assert.strictEqual(winCmd, 'cmd.exe');
+assert.match(winArgs[3], /rmdir \/s \/q "C:\\Users\\x\\AppData\\Roaming\\Desktop Authenticator"/);
+assert.strictEqual(winHide, true);
 console.log('all tests passed');

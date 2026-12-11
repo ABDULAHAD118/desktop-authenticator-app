@@ -14,6 +14,19 @@ npm test
 npm start
 ```
 
+## Uninstalling
+
+Your data lives outside the app (encrypted with the OS keychain), so it is not part of
+the app bundle:
+
+- **To remove everything:** open the app menu → **Delete all data…**, type `DELETE`. This
+  deletes every account, the settings and the encrypted Google Drive backup (when signed
+  in), then quits and removes the folder below.
+- **Windows:** uninstalling the app also removes `%APPDATA%\Desktop Authenticator`.
+- **macOS:** dragging the app to the Trash only removes the app — the system runs no code
+  at that point. Run **Delete all data…** first, or remove
+  `~/Library/Application Support/Desktop Authenticator` by hand.
+
 ## Release
 
 1. Bump `version` in `package.json` and commit.

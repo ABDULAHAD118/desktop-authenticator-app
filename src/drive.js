@@ -169,4 +169,10 @@ async function upload(token, body, id) {
   });
 }
 
-module.exports = { signIn, accessToken, download, upload, callbackPage, readCallback };
+// Used when the person deletes the app's data: the copy in Drive is the one part
+// a local wipe cannot reach.
+async function remove(token, id) {
+  await req(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+}
+
+module.exports = { signIn, accessToken, download, upload, remove, callbackPage, readCallback };

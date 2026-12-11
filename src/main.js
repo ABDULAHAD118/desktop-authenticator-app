@@ -8,6 +8,7 @@ const otp = require('./otp');
 const drive = require('./drive');
 const updater = require('./updater');
 const deviceAuth = require('./device-auth');
+const { removeNow, scheduleRemoval } = require('./wipe');
 const { normalizeAfter, shouldLock, DEFAULT_AFTER } = require('./lock-timer');
 
 // Secrets never leave this process except encrypted (OS keychain locally, passphrase for Drive).
@@ -213,6 +214,32 @@ handle('google:signIn', async ({ passphrase }) => {
 });
 handle('google:signOut', () => { vault.google = null; syncError = null; clearTimeout(syncTimer); changed(false); });
 handle('google:sync', () => sync().catch(e => { syncError = e.message; throw e; }));
+
+// ---------- Deleting the app's data ----------
+// Dragging a .app to the Trash cannot delete anything by itself on macOS, so the app
+// offers this explicitly; the Windows uninstaller also removes userData.
+handle('data:wipe', async () => {
+  // The encrypted copy in Drive is the one part a local wipe cannot reach.
+  if (vault.google) {
+    let token, remote;
+    try { token = await drive.accessToken(vault.google); remote = await drive.download(token); }
+    catch (e) { throw new Error(`Could not reach Google Drive to delete the backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
+    if (remote) {
+      try { await drive.remove(token, remote.id); }
+      catch (e) { throw new Error(`Could not delete the Google Drive backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
+    }
+    vault.google = null;
+  }
+  clearTimeout(syncTimer);
+  const dir = app.getPath('userData');
+  locked = true; // no code is readable while the files go away
+  vault = { accounts: [], google: null, lockEnabled: false, lockAfter: DEFAULT_AFTER };
+  removeNow(dir);
+  scheduleRemoval(dir); // also clears anything Electron rewrites while it shuts down
+  win?.webContents.send('locked');
+  setTimeout(() => app.quit(), 150); // let the reply reach the renderer first
+  return true;
+});
 
 // ---------- App ----------
 if (!app.requestSingleInstanceLock()) app.quit(); // two instances writing the vault would lose edits

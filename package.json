@@ -44,6 +44,9 @@
     "win": {
       "target": "nsis"
     },
+    "nsis": {
+      "deleteAppDataOnUninstall": true
+    },
     "publish": {
       "provider": "github",
       "owner": "ABDULAHAD118",

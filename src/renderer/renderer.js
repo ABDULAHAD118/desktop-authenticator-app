@@ -209,7 +209,25 @@ async function updateMenu() {
   $('#appLockItem').textContent = `${s.enabled ? '✓ ' : ''}App lock…`;
 }
 
-const menuActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow() };
+// Deleting the app cannot delete its files on macOS (a .app in the Trash runs no
+// code), so this is the explicit path; the Windows uninstaller does it automatically.
+async function wipeFlow() {
+  const s = await api.googleStatus();
+  const driveNote = s.signedIn
+    ? `<p class="hint">The encrypted backup in <b>${esc(s.email || 'your Google Drive')}</b> is deleted too, so it cannot bring the accounts back later.</p>`
+    : '';
+  const [v, fd] = await ask('Delete all data', `
+    <p class="hint">This permanently deletes <b>every account in this app</b>, its settings and its stored files, then quits.</p>
+    ${driveNote}
+    <p class="hint">There is no undo, and these codes cannot be restored from anywhere. Make sure you can still sign in to those services another way.</p>
+    <label>Type DELETE to confirm<input name="confirm" autocomplete="off" spellcheck="false"></label>`,
+    'Delete and quit', 'Cancel');
+  if (v !== 'ok') return;
+  if (String(fd.get('confirm') || '').trim().toUpperCase() !== 'DELETE') { toast('Type DELETE to confirm'); return; }
+  run(() => api.wipeData(), 'Deleting your data…');
+}
+
+const menuActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow(), wipe: wipeFlow };
 
 // ---------- lock screen ----------
 let isLocked = false, prompting = false, promptedOnce = false;
