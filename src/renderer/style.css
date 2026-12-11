@@ -91,7 +91,7 @@ header { position: sticky; top: 0; z-index: 2; display: flex; align-items: cente
 #empty { text-align: center; padding: 60px 32px; color: var(--muted); }
 #empty h2 { color: var(--text); font-weight: 500; }
 
-#fab { position: fixed; right: 20px; bottom: 20px; display: grid; place-items: center; width: 54px; height: 54px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--accent) 55%, #0000), 0 2px 4px #0002; transition: background-color .15s, transform .12s; }
+#fab { position: fixed; right: 20px; bottom: 20px; display: grid; place-items: center; width: 54px; height: 54px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 16px -4px #0005, 0 2px 4px #0002; transition: background-color .15s, transform .12s; }
 #fab:hover { background: var(--accent-hover); }
 #fab:active { transform: scale(.96); background: var(--accent-press); }
 .popup { position: fixed; z-index: 3; min-width: 220px; padding: 5px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #0003; }
