@@ -215,6 +215,11 @@ handle('google:signIn', async ({ passphrase }) => {
 handle('google:signOut', () => { vault.google = null; syncError = null; clearTimeout(syncTimer); changed(false); });
 handle('google:sync', () => sync().catch(e => { syncError = e.message; throw e; }));
 
+// ---------- Settings page ----------
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
+handle('update:status', () => updater.status());
+handle('update:check', () => updater.check());
+
 // ---------- Deleting the app's data ----------
 // Dragging a .app to the Trash cannot delete anything by itself on macOS, so the app
 // offers this explicitly; the Windows uninstaller also removes userData.

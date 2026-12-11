@@ -200,14 +200,58 @@ async function appLockFlow() {
     <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Lock the app</label>
     <label>Lock after<select name="after">${LOCK_AFTER.map(([sec, text]) => `<option value="${sec}" ${s.after === sec ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
     <p class="hint">With Immediately, the app locks as soon as it is minimized or hidden. It also locks when it opens, and when your computer sleeps or its screen locks.</p>`, 'Save', 'Close');
-  if (v === 'ok') run(() => api.setLock({ enabled: fd.get('enabled') === 'on', after: Number(fd.get('after')) }), 'Saved').then(updateMenu);
+  if (v === 'ok') run(() => api.setLock({ enabled: fd.get('enabled') === 'on', after: Number(fd.get('after')) }), 'Saved').then(renderSettings);
 }
 
-async function updateMenu() {
-  const s = await api.lockStatus();
-  $('#lockNowItem').hidden = !s.enabled;
-  $('#appLockItem').textContent = `${s.enabled ? '✓ ' : ''}App lock…`;
+// ---------- settings ----------
+let updateState = { state: 'idle', current: null, version: null, percent: 0, error: null };
+
+function updateText() {
+  const u = updateState, cur = u.current ? `Version ${u.current}` : 'Version';
+  switch (u.state) {
+    case 'checking': return 'Checking for a new version…';
+    case 'downloading': return `Downloading ${u.version || 'the update'}… ${u.percent || 0}%`;
+    case 'ready': return `Version ${u.version} is ready — restart to install`;
+    case 'installing': return 'Restarting to finish the update…';
+    case 'latest': return `${cur} — up to date`;
+    case 'available': return `Version ${u.version} is available`;
+    case 'error': return u.error || 'Could not check for updates';
+    default: return cur;
+  }
 }
+
+async function renderSettings() {
+  const [lock, google] = await Promise.all([api.lockStatus(), api.googleStatus()]);
+  updateState.current ??= (await api.appInfo().catch(() => ({}))).version;
+  $('#setLock').textContent = lock.enabled
+    ? `On · unlock with ${lock.method}`
+    : lock.available ? 'Off · codes are always visible' : `Off · ${lock.method || 'device authentication'} is not set up`;
+  $('#setLockNow').hidden = !lock.enabled;
+  $('#setSync').textContent = google.signedIn ? `On · ${google.email}` : 'Off · accounts stay on this computer';
+  $('#setUpdate').textContent = updateText();
+}
+
+function showSettings() { $('#settings').hidden = false; $('#settingsBack').focus(); renderSettings(); }
+function showList() { $('#settings').hidden = true; }
+
+async function checkUpdates() {
+  updateState = { ...updateState, state: 'checking' };
+  $('#setUpdate').textContent = updateText();
+  const u = await api.updateCheck().catch(e => ({ state: 'error', error: errMsg(e) }));
+  updateState = { ...updateState, ...u };
+  $('#setUpdate').textContent = updateText();
+  if (u.state === 'latest') toast(`You are on the latest version (${u.current})`);
+  if (u.state === 'error') toast(u.error || 'Could not check for updates');
+  if (u.state === 'idle') toast('Update checks run in the installed app');
+}
+
+const settingsActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow(), update: checkUpdates, wipe: wipeFlow };
+
+api.onUpdateStatus(u => {
+  updateState = { ...updateState, ...u };
+  if (!$('#settings').hidden) $('#setUpdate').textContent = updateText();
+});
+api.updateStatus().then(u => { updateState = { ...updateState, ...u }; }).catch(() => {});
 
 // Deleting the app cannot delete its files on macOS (a .app in the Trash runs no
 // code), so this is the explicit path; the Windows uninstaller does it automatically.
@@ -227,8 +271,6 @@ async function wipeFlow() {
   run(() => api.wipeData(), 'Deleting your data…');
 }
 
-const menuActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow(), wipe: wipeFlow };
-
 // ---------- lock screen ----------
 let isLocked = false, prompting = false, promptedOnce = false;
 async function showLock() {
@@ -237,6 +279,7 @@ async function showLock() {
   promptedOnce = false;
   accounts = [];
   $('#list').innerHTML = ''; // drop codes from the page, not just hide them
+  showList();
   closePopups();
   if ($('#dlg').open) $('#dlg').close(); // also stops the camera if scanning
   const s = await api.lockStatus();
@@ -247,7 +290,7 @@ async function showLock() {
   $('#lock').hidden = false;
   if (document.hasFocus()) tryUnlock(true); else $('#lockAuth').focus();
 }
-function hideLock() { isLocked = false; $('#lock').hidden = true; refresh(); updateMenu(); }
+function hideLock() { isLocked = false; $('#lock').hidden = true; refresh(); }
 async function tryUnlock(auto = false) {
   if (!isLocked || prompting || (auto && promptedOnce)) return;
   promptedOnce = true;
@@ -275,12 +318,21 @@ function wirePopup(btn, pop, actions) {
 }
 const closePopups = () => document.querySelectorAll('.popup').forEach(p => (p.hidden = true));
 document.addEventListener('click', closePopups);
-document.addEventListener('keydown', e => e.key === 'Escape' && closePopups());
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('#dlg').open) return; // the dialog closes itself
+  closePopups();
+  showList();
+});
 
+$('#settingsBtn').addEventListener('click', showSettings);
+$('#settingsBack').addEventListener('click', showList);
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b) settingsActions[b.dataset.act]();
+});
 wirePopup($('#fab'), $('#addMenu'), addActions);
-wirePopup($('#menuBtn'), $('#menu'), menuActions);
 $('#syncBtn').addEventListener('click', syncFlow);
 $('#search').addEventListener('input', render);
 api.onChanged(refresh);
 setInterval(tick, 1000);
-api.lockStatus().then(s => (s.locked ? showLock() : (refresh(), updateMenu())));
+api.lockStatus().then(s => (s.locked ? showLock() : refresh()));
