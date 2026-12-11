@@ -1,7 +1,7 @@
 {
   "name": "desktop-authenticator",
   "productName": "Desktop Authenticator",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Two-step verification codes for macOS and Windows, with Google Drive sync",
   "main": "src/main.js",
   "scripts": {
