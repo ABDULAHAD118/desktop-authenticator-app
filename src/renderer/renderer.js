@@ -227,7 +227,8 @@ async function renderSettings() {
     ? `On · unlock with ${lock.method}`
     : lock.available ? 'Off · codes are always visible' : `Off · ${lock.method || 'device authentication'} is not set up`;
   $('#setLockNow').hidden = !lock.enabled;
-  $('#setSync').textContent = google.signedIn ? `On · ${google.email}` : 'Off · accounts stay on this computer';
+  $('#setSync').textContent = google.error || (google.signedIn ? `On · ${google.email}` : 'Off · accounts stay on this computer');
+  $('#setSync').classList.toggle('err', !!google.error);
   $('#setUpdate').textContent = updateText();
   $('#setUninstall').hidden = !(info.platform === 'darwin' && info.installed); // only a real Mac app can move itself to the Trash
 }

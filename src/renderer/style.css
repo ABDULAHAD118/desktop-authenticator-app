@@ -92,6 +92,7 @@ header { position: sticky; top: 0; z-index: 2; display: flex; align-items: cente
 .row:active { background: var(--press); }
 .rowtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-weight: 500; }
 .rowtext small { color: var(--muted); font-weight: 400; font-size: 12px; line-height: 1.35; }
+.rowtext small.err { color: var(--danger); }
 .row .chev { color: var(--muted); }
 .row:disabled { opacity: .55; }
 .row.is-danger .rowtext { color: var(--danger); }
