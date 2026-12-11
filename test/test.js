@@ -60,6 +60,11 @@ const [winCmd, winArgs, winHide] = w.removalCommand('C:\\Users\\x\\AppData\\Roam
 assert.strictEqual(winCmd, 'cmd.exe');
 assert.match(winArgs[3], /rmdir \/s \/q "C:\\Users\\x\\AppData\\Roaming\\Desktop Authenticator"/);
 assert.strictEqual(winHide, true);
+// Uninstall moves the .app to the Trash once the process is gone
+const [trashCmd, trashArgs] = w.trashCommand('/Applications/Desktop Authenticator.app', '/Users/x');
+assert.strictEqual(trashCmd, '/bin/sh');
+assert.strictEqual(trashArgs[1].includes('"$2" "$3"'), true);
+assert.deepStrictEqual(trashArgs.slice(-2), ['/Applications/Desktop Authenticator.app', '/Users/x/.Trash/Desktop Authenticator.app']);
 // Settings page: the gear replaces the popup menu and lists every option
 const html = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
 assert.match(html, /id="settingsBtn"/);

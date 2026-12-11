@@ -221,14 +221,15 @@ function updateText() {
 }
 
 async function renderSettings() {
-  const [lock, google] = await Promise.all([api.lockStatus(), api.googleStatus()]);
-  updateState.current ??= (await api.appInfo().catch(() => ({}))).version;
+  const [lock, google, info] = await Promise.all([api.lockStatus(), api.googleStatus(), api.appInfo().catch(() => ({}))]);
+  updateState.current ??= info.version;
   $('#setLock').textContent = lock.enabled
     ? `On · unlock with ${lock.method}`
     : lock.available ? 'Off · codes are always visible' : `Off · ${lock.method || 'device authentication'} is not set up`;
   $('#setLockNow').hidden = !lock.enabled;
   $('#setSync').textContent = google.signedIn ? `On · ${google.email}` : 'Off · accounts stay on this computer';
   $('#setUpdate').textContent = updateText();
+  $('#setUninstall').hidden = !(info.platform === 'darwin' && info.installed); // only a real Mac app can move itself to the Trash
 }
 
 function showSettings() { $('#settings').hidden = false; $('#settingsBack').focus(); renderSettings(); }
@@ -245,7 +246,21 @@ async function checkUpdates() {
   if (u.state === 'idle') toast('Update checks run in the installed app');
 }
 
-const settingsActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow(), update: checkUpdates, wipe: wipeFlow };
+// Uninstall used to mean "drag the .app to the Trash", which leaves the data behind —
+// the system runs no code then. This does both, from inside the app.
+async function uninstallFlow() {
+  const s = await api.googleStatus();
+  const [v, fd] = await ask('Uninstall Desktop Authenticator', `
+    <p class="hint">This deletes <b>every account in this app</b>, its settings and its stored files${s.signedIn ? ', and the encrypted backup in Google Drive' : ''}. Then it moves the app itself to the Trash.</p>
+    <p class="hint">Dragging the app to the Trash cannot do this by itself. There is no undo, and these codes cannot be restored.</p>
+    <label>Type DELETE to confirm<input name="confirm" autocomplete="off" spellcheck="false"></label>`,
+    'Uninstall', 'Cancel');
+  if (v !== 'ok') return;
+  if (String(fd.get('confirm') || '').trim().toUpperCase() !== 'DELETE') { toast('Type DELETE to confirm'); return; }
+  run(() => api.uninstallApp(), 'Uninstalling…');
+}
+
+const settingsActions = { export: exportFlow, sync: syncFlow, appLock: appLockFlow, lockNow: () => api.lockNow(), update: checkUpdates, wipe: wipeFlow, uninstall: uninstallFlow };
 
 api.onUpdateStatus(u => {
   updateState = { ...updateState, ...u };

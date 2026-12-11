@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, safeStorage, clipboard, desktopCapturer, dialog, nativeImage, systemPreferences, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
 const jsQR = require('jsqr');
 const QRCode = require('qrcode');
@@ -8,7 +9,7 @@ const otp = require('./otp');
 const drive = require('./drive');
 const updater = require('./updater');
 const deviceAuth = require('./device-auth');
-const { removeNow, scheduleRemoval } = require('./wipe');
+const { removeNow, scheduleRemoval, moveToTrash } = require('./wipe');
 const { normalizeAfter, shouldLock, DEFAULT_AFTER } = require('./lock-timer');
 
 // Secrets never leave this process except encrypted (OS keychain locally, passphrase for Drive).
@@ -216,25 +217,26 @@ handle('google:signOut', () => { vault.google = null; syncError = null; clearTim
 handle('google:sync', () => sync().catch(e => { syncError = e.message; throw e; }));
 
 // ---------- Settings page ----------
-handle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
+handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, installed: app.isPackaged }));
 handle('update:status', () => updater.status());
 handle('update:check', () => updater.check());
 
 // ---------- Deleting the app's data ----------
 // Dragging a .app to the Trash cannot delete anything by itself on macOS, so the app
 // offers this explicitly; the Windows uninstaller also removes userData.
-handle('data:wipe', async () => {
-  // The encrypted copy in Drive is the one part a local wipe cannot reach.
-  if (vault.google) {
-    let token, remote;
-    try { token = await drive.accessToken(vault.google); remote = await drive.download(token); }
-    catch (e) { throw new Error(`Could not reach Google Drive to delete the backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
-    if (remote) {
-      try { await drive.remove(token, remote.id); }
-      catch (e) { throw new Error(`Could not delete the Google Drive backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
-    }
-    vault.google = null;
+async function forgetDrive() {
+  if (!vault.google) return;
+  let token, remote;
+  try { token = await drive.accessToken(vault.google); remote = await drive.download(token); }
+  catch (e) { throw new Error(`Could not reach Google Drive to delete the backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
+  if (remote) {
+    try { await drive.remove(token, remote.id); }
+    catch (e) { throw new Error(`Could not delete the Google Drive backup: ${e.message}. Sign out of Google Drive sync and try again.`); }
   }
+  vault.google = null;
+}
+
+function forgetLocal() {
   clearTimeout(syncTimer);
   const dir = app.getPath('userData');
   locked = true; // no code is readable while the files go away
@@ -242,9 +244,46 @@ handle('data:wipe', async () => {
   removeNow(dir);
   scheduleRemoval(dir); // also clears anything Electron rewrites while it shuts down
   win?.webContents.send('locked');
+}
+
+handle('data:wipe', async () => {
+  await forgetDrive(); // the encrypted copy in Drive is the one part a local wipe cannot reach
+  forgetLocal();
   setTimeout(() => app.quit(), 150); // let the reply reach the renderer first
   return true;
 });
+
+// Uninstall: remove the data and put the app itself in the Trash. A .app runs no code
+// once it is there, so this has to happen from inside the app (or from Settings).
+handle('data:uninstall', async () => {
+  await forgetDrive();
+  const bundle = path.resolve(process.execPath, '../../..');
+  forgetLocal();
+  if (app.isPackaged && process.platform === 'darwin' && bundle.endsWith('.app')) moveToTrash(bundle);
+  setTimeout(() => app.quit(), 150);
+  return true;
+});
+
+// If the bundle is dragged to the Trash while the app is still running, nothing can run
+// afterwards — so the app offers to take its data with it right now.
+function watchForTrash() {
+  if (!app.isPackaged || process.platform !== 'darwin') return;
+  const bundle = path.resolve(process.execPath, '../../..');
+  if (!bundle.endsWith('.app')) return;
+  const trashed = path.join(os.homedir(), '.Trash', path.basename(bundle));
+  let asked = false;
+  setInterval(async () => {
+    if (asked || fs.existsSync(bundle) || !fs.existsSync(trashed)) return;
+    asked = true;
+    const r = await dialog.showMessageBox({
+      type: 'question', buttons: ['Delete my data', 'Keep my data'], defaultId: 0, cancelId: 1,
+      message: 'Desktop Authenticator was moved to the Trash',
+      detail: 'Delete the accounts and settings stored on this Mac too? Once the app is gone, nothing can remove them for you.',
+    });
+    if (r.response === 0) forgetLocal();
+    app.quit();
+  }, 3000);
+}
 
 // ---------- App ----------
 if (!app.requestSingleInstanceLock()) app.quit(); // two instances writing the vault would lose edits
@@ -276,5 +315,6 @@ app.whenReady().then(async () => {
   scheduleSync(0);
   setInterval(() => scheduleSync(0), 5 * 60 * 1000);
   updater.start(win);
+  watchForTrash();
 });
 app.on('window-all-closed', () => app.quit());

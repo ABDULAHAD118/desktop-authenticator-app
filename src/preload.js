@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   activity: call('lock:activity'), lockNow: call('lock:now'), setLock: call('lock:set'),
   googleStatus: call('google:status'), googleSignIn: call('google:signIn'),
   googleSignOut: call('google:signOut'), googleSync: call('google:sync'),
-  wipeData: call('data:wipe'),
+  wipeData: call('data:wipe'), uninstallApp: call('data:uninstall'),
   appInfo: call('app:info'), updateStatus: call('update:status'), updateCheck: call('update:check'),
   onChanged: fn => ipcRenderer.on('changed', () => fn()),
   onLocked: fn => ipcRenderer.on('locked', () => fn()),
