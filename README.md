@@ -38,3 +38,7 @@ the app bundle:
    (silent Mac updates need an Apple Developer ID signature).
 
 The workflow needs two repository secrets: `CLIENTID` and `CLIENTSECRET` (the Google OAuth client ID and secret).
+
+---
+
+Built by [Abdulahad Hussain](https://abdulahadhussain.com), full stack software engineer. See more of my work at [abdulahadhussain.com](https://abdulahadhussain.com).
