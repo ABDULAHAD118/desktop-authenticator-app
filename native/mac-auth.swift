@@ -22,7 +22,10 @@ let reason = args.count > 1 ? args[1] : "unlock your verification codes"
 context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, err in
   if ok { exit(0) }
   let code = (err as? LAError)?.code
-  if code == .userCancel || code == .appCancel || code == .systemCancel { exit(1) }
+  if code == .userCancel || code == .appCancel || code == .systemCancel {
+    FileHandle.standardError.write("cancelled (LAError \(code!.rawValue))".data(using: .utf8)!)
+    exit(1)
+  }
   FileHandle.standardError.write((err?.localizedDescription ?? "failed").data(using: .utf8)!)
   exit(3)
 }

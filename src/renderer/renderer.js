@@ -193,11 +193,11 @@ const afterSelect = sel => `<label>Require unlock after the app is hidden<select
 async function appLockFlow() {
   const s = await api.lockStatus();
   if (!s.available) {
-    await ask('Privacy screen', '<p class="hint">Privacy screen uses your computer\'s own screen lock: <b>Touch ID or your Mac password</b> on Mac, <b>Windows Hello</b> (PIN, fingerprint or face) on Windows. It is not set up on this computer yet. On Windows, add a PIN in <b>Settings › Accounts › Sign-in options</b>, then reopen the app.</p>', null, 'Close');
+    await ask('Privacy screen', '<p class="hint">Set up a screen lock (a password or PIN) on this computer, then reopen the app.</p>', null, 'Close');
     return;
   }
   const [v, fd] = await ask('Privacy screen', `
-    <p class="hint">When on, access to this app is restricted by your screen lock: ${esc(s.method)}.</p>
+    <p class="hint">When on, you unlock the app with your screen lock.</p>
     <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Privacy screen</label>
     ${afterSelect(s.after)}
     <p class="hint">The app also asks to unlock every time it opens, and when your computer sleeps or its screen locks.</p>`, 'Save', 'Close');
@@ -225,7 +225,7 @@ async function renderSettings() {
   const [lock, google, info] = await Promise.all([api.lockStatus(), api.googleStatus(), api.appInfo().catch(() => ({}))]);
   updateState.current ??= info.version;
   $('#setLock').textContent = lock.enabled
-    ? `On · ${LOCK_AFTER.find(([sec]) => sec === lock.after)?.[1].toLowerCase() ?? 'immediately'} · ${lock.method}`
+    ? `On · ${LOCK_AFTER.find(([sec]) => sec === lock.after)?.[1].toLowerCase() ?? 'immediately'}`
     : lock.available ? 'Off · codes are always visible' : 'Off · screen lock is not set up';
   $('#setLockNow').hidden = !lock.enabled;
   $('#setSync').textContent = google.error || (google.signedIn ? `On · ${google.email}` : 'Off · accounts stay on this computer');
@@ -300,9 +300,7 @@ async function showLock() {
   closePopups();
   if ($('#dlg').open) $('#dlg').close(); // also stops the camera if scanning
   const s = await api.lockStatus();
-  const method = s.method || 'your device';
-  $('#lockMethod').textContent = method;
-  $('#lockAuth').textContent = `Unlock with ${method}`;
+  $('#lockAuth').textContent = 'Unlock';
   $('#lockMsg').textContent = '';
   $('#lock').hidden = false;
   if (document.hasFocus()) tryUnlock(true); else $('#lockAuth').focus();
@@ -350,7 +348,7 @@ setInterval(tick, 1000);
 // First install: offer the privacy screen once, like the phone app's setup.
 async function privacyIntro(s) {
   const [v, fd] = await ask('Turn on privacy screen?', `
-    <p>Keep your codes private. When privacy screen is on, access to this app is restricted by your screen lock: ${esc(s.method)}.</p>
+    <p>Keep your codes private. When on, you unlock the app with your screen lock.</p>
     ${afterSelect(s.after)}
     <p class="hint">You can change this later in Settings › Privacy screen.</p>`, 'Turn on', 'Not now');
   if (v === 'ok') await run(() => api.setLock({ enabled: true, after: Number(fd.get('after')) }), 'Privacy screen on');

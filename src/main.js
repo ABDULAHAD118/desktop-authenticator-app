@@ -147,7 +147,7 @@ handle('lock:unlock', async () => {
 });
 handle('lock:now', () => lockNow());
 handle('lock:set', async ({ enabled, after }) => {
-  if (enabled && !authAvailable) throw new Error(`Privacy screen needs ${deviceAuth.method() || 'device authentication'} and it is not set up on this computer`);
+  if (enabled && !authAvailable) throw new Error('Set up a screen lock on this computer first');
   if (enabled && !lockOn()) { // turning it on: verify now so a misconfigured device can't lock the user out
     const ok = await authPrompt('turn on privacy screen');
     if (!ok) throw new Error('Privacy screen was not turned on');

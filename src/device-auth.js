@@ -43,7 +43,7 @@ async function prompt(reason, win) {
   if (process.platform === 'darwin') {
     const r = await runHelper([reason]);
     if (r.code === 0) return true;
-    if (r.code === 1) return false;
+    if (r.code === 1) { console.warn('Unlock prompt', r.msg); return false; } // -2 user, -4 system, -9 app cancelled
     throw new Error(r.code === 2 ? 'Your Mac has no login password or Touch ID set up.' : `macOS could not verify you${r.msg ? `: ${r.msg}` : ''}. Try again.`);
   }
   if (process.platform === 'win32') {
