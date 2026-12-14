@@ -187,19 +187,20 @@ async function syncFlow() {
   }
 }
 
-const LOCK_AFTER = [[0, 'Immediately'], [10, 'After 10 seconds'], [30, 'After 30 seconds'], [60, 'After 1 minute'], [600, 'After 10 minutes']];
+const LOCK_AFTER = [[0, 'Immediately'], [10, 'After 10 seconds'], [20, 'After 20 seconds'], [60, 'After 1 minute'], [600, 'After 10 minutes']];
+const afterSelect = sel => `<label>Require unlock after the app is hidden<select name="after">${LOCK_AFTER.map(([sec, text]) => `<option value="${sec}" ${sel === sec ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`;
 
 async function appLockFlow() {
   const s = await api.lockStatus();
   if (!s.available) {
-    await ask('App lock', '<p class="hint">App lock uses <b>Touch ID</b> on Mac and <b>Windows Hello</b> on Windows, and it is not set up on this computer yet. Add a fingerprint in <b>System Settings › Touch ID &amp; Password</b> (Mac) or a PIN or fingerprint in <b>Settings › Accounts › Sign-in options</b> (Windows), then reopen the app.</p>', null, 'Close');
+    await ask('Privacy screen', '<p class="hint">Set up a screen lock (a password or PIN) on this computer, then reopen the app.</p>', null, 'Close');
     return;
   }
-  const [v, fd] = await ask('App lock', `
-    <p class="hint">Your codes are hidden until ${esc(s.method)} confirms it is you.</p>
-    <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Lock the app</label>
-    <label>Lock after<select name="after">${LOCK_AFTER.map(([sec, text]) => `<option value="${sec}" ${s.after === sec ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
-    <p class="hint">With Immediately, the app locks as soon as it is minimized or hidden. It also locks when it opens, and when your computer sleeps or its screen locks.</p>`, 'Save', 'Close');
+  const [v, fd] = await ask('Privacy screen', `
+    <p class="hint">When on, you unlock the app with your screen lock.</p>
+    <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Privacy screen</label>
+    ${afterSelect(s.after)}
+    <p class="hint">The app also asks to unlock every time it opens, and when your computer sleeps or its screen locks.</p>`, 'Save', 'Close');
   if (v === 'ok') run(() => api.setLock({ enabled: fd.get('enabled') === 'on', after: Number(fd.get('after')) }), 'Saved').then(renderSettings);
 }
 
@@ -224,8 +225,8 @@ async function renderSettings() {
   const [lock, google, info] = await Promise.all([api.lockStatus(), api.googleStatus(), api.appInfo().catch(() => ({}))]);
   updateState.current ??= info.version;
   $('#setLock').textContent = lock.enabled
-    ? `On · unlock with ${lock.method}`
-    : lock.available ? 'Off · codes are always visible' : `Off · ${lock.method || 'device authentication'} is not set up`;
+    ? `On · ${LOCK_AFTER.find(([sec]) => sec === lock.after)?.[1].toLowerCase() ?? 'immediately'}`
+    : lock.available ? 'Off · codes are always visible' : 'Off · screen lock is not set up';
   $('#setLockNow').hidden = !lock.enabled;
   $('#setSync').textContent = google.error || (google.signedIn ? `On · ${google.email}` : 'Off · accounts stay on this computer');
   $('#setSync').classList.toggle('err', !!google.error);
@@ -299,9 +300,7 @@ async function showLock() {
   closePopups();
   if ($('#dlg').open) $('#dlg').close(); // also stops the camera if scanning
   const s = await api.lockStatus();
-  const method = s.method || 'your device';
-  $('#lockMethod').textContent = method;
-  $('#lockAuth').textContent = `Unlock with ${method}`;
+  $('#lockAuth').textContent = 'Unlock';
   $('#lockMsg').textContent = '';
   $('#lock').hidden = false;
   if (document.hasFocus()) tryUnlock(true); else $('#lockAuth').focus();
@@ -322,11 +321,6 @@ $('#lockAuth').addEventListener('click', () => tryUnlock(false));
 addEventListener('focus', () => { if (isLocked) tryUnlock(true); });
 api.onLocked(showLock);
 
-// Real input keeps the app unlocked; reported at most every 15 s.
-let lastPing = 0;
-for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
-  addEventListener(ev, () => { if (!isLocked && Date.now() - lastPing > 15_000) { lastPing = Date.now(); api.activity().catch(() => {}); } }, { passive: true });
-}
 
 function wirePopup(btn, pop, actions) {
   btn.addEventListener('click', e => { e.stopPropagation(); const open = pop.hidden; closePopups(); pop.hidden = !open; });
@@ -351,4 +345,13 @@ $('#syncBtn').addEventListener('click', syncFlow);
 $('#search').addEventListener('input', render);
 api.onChanged(refresh);
 setInterval(tick, 1000);
-api.lockStatus().then(s => (s.locked ? showLock() : refresh()));
+// First install: offer the privacy screen once, like the phone app's setup.
+async function privacyIntro(s) {
+  const [v, fd] = await ask('Turn on privacy screen?', `
+    <p>Keep your codes private. When on, you unlock the app with your screen lock.</p>
+    ${afterSelect(s.after)}
+    <p class="hint">You can change this later in Settings › Privacy screen.</p>`, 'Turn on', 'Not now');
+  if (v === 'ok') await run(() => api.setLock({ enabled: true, after: Number(fd.get('after')) }), 'Privacy screen on');
+  else await api.lockAsked();
+}
+api.lockStatus().then(s => (s.locked ? showLock() : (refresh(), s.ask && privacyIntro(s))));

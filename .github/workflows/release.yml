@@ -37,6 +37,10 @@ jobs:
 
       - run: npm test
 
+      - name: Build the macOS unlock helper
+        if: matrix.os == 'macos-latest'
+        run: sh native/build.sh
+
       - name: Write Google OAuth client from secrets
         shell: bash
         env:
