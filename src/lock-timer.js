@@ -1,5 +1,6 @@
-// Auto-lock timing. `after` is in seconds; 0 means lock as soon as the window is hidden.
-const LOCK_AFTER = [0, 10, 30, 60, 600];
+// Privacy screen timing: how long the window may stay hidden before unlocking is required.
+// `after` is in seconds; 0 means as soon as the window is hidden.
+const LOCK_AFTER = [0, 10, 20, 60, 600];
 const DEFAULT_AFTER = 0;
 
 const normalizeAfter = value => {
@@ -7,10 +8,10 @@ const normalizeAfter = value => {
   return LOCK_AFTER.includes(seconds) ? seconds : DEFAULT_AFTER;
 };
 
-// hiddenSince is null while the window is visible, so the idle clock only runs while visible.
-function shouldLock({ now, lastActivity, hiddenSince, after }) {
-  if (hiddenSince != null) return after === 0 || now - hiddenSince >= after * 1000;
-  return after > 0 && now - lastActivity >= after * 1000;
+// Like the phone app, only time spent hidden counts; an open window never locks by itself
+// (locking the computer's screen or putting it to sleep locks the app separately).
+function shouldLock({ now, hiddenSince, after }) {
+  return hiddenSince != null && now - hiddenSince >= after * 1000;
 }
 
 module.exports = { LOCK_AFTER, DEFAULT_AFTER, normalizeAfter, shouldLock };

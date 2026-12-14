@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   cameraAccess: call('cameraAccess'), decodeFrame: call('decodeFrame'),
   update: call('update'), remove: call('remove'), nextHotp: call('nextHotp'), exportQr: call('exportQr'),
   lockStatus: call('lock:status'), unlock: call('lock:unlock'),
-  activity: call('lock:activity'), lockNow: call('lock:now'), setLock: call('lock:set'),
+  lockAsked: call('lock:asked'), lockNow: call('lock:now'), setLock: call('lock:set'),
   googleStatus: call('google:status'), googleSignIn: call('google:signIn'),
   googleSignOut: call('google:signOut'), googleSync: call('google:sync'),
   wipeData: call('data:wipe'), uninstallApp: call('data:uninstall'),

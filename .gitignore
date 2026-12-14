@@ -7,3 +7,5 @@ src/google-oauth.json
 site/
 # Design tool cache
 .impeccable/hook.cache.json
+# Built by native/build.sh
+build/native/

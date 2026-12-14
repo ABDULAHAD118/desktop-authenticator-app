@@ -7,8 +7,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node test/test.js",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "dist:mac": "sh native/build.sh && electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "build:native": "sh native/build.sh",
+    "prestart": "sh native/build.sh"
   },
   "build": {
     "appId": "app.desktop-authenticator",
@@ -39,7 +41,13 @@
       "category": "public.app-category.utilities",
       "extendInfo": {
         "NSCameraUsageDescription": "Desktop Authenticator uses the camera to scan 2-step verification QR codes."
-      }
+      },
+      "extraResources": [
+        {
+          "from": "build/native/mac-auth",
+          "to": "mac-auth"
+        }
+      ]
     },
     "win": {
       "target": "nsis"

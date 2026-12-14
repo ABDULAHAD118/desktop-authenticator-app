@@ -19,18 +19,17 @@ const m = o.merge([{ id: 'b', ...a, updatedAt: 1 }, { id: 'c', name: 'n', update
 assert.deepStrictEqual(m.filter(x => !x.deleted).map(x => x.id), ['a']); // dedupe keeps smaller id, tombstone wins
 // auto-lock timing
 const t = require('../src/lock-timer');
-assert.deepStrictEqual(t.LOCK_AFTER, [0, 10, 30, 60, 600]);
-assert.strictEqual(t.normalizeAfter(30), 30);
+assert.deepStrictEqual(t.LOCK_AFTER, [0, 10, 20, 60, 600]);
+assert.strictEqual(t.normalizeAfter(20), 20);
+assert.strictEqual(t.normalizeAfter(30), t.DEFAULT_AFTER); // the old 30 s choice falls back to Immediately
 assert.strictEqual(t.normalizeAfter('10'), 10);
 assert.strictEqual(t.normalizeAfter(999), t.DEFAULT_AFTER);
 assert.strictEqual(t.normalizeAfter(undefined), t.DEFAULT_AFTER);
 const at = 1_000_000;
-assert.ok(!t.shouldLock({ now: at + 5_000, lastActivity: at, hiddenSince: null, after: 0 })); // "Immediately" never locks an app in use
-assert.ok(!t.shouldLock({ now: at + 9_999, lastActivity: at, hiddenSince: null, after: 10 }));
-assert.ok(t.shouldLock({ now: at + 10_000, lastActivity: at, hiddenSince: null, after: 10 }));
-assert.ok(t.shouldLock({ now: at, lastActivity: at, hiddenSince: at, after: 0 })); // hidden + Immediately
-assert.ok(!t.shouldLock({ now: at + 9_999, lastActivity: at, hiddenSince: at, after: 10 }));
-assert.ok(t.shouldLock({ now: at + 10_000, lastActivity: at, hiddenSince: at, after: 10 }));
+assert.ok(!t.shouldLock({ now: at + 3_600_000, hiddenSince: null, after: 0 })); // a visible window never locks by itself
+assert.ok(t.shouldLock({ now: at, hiddenSince: at, after: 0 })); // hidden + Immediately
+assert.ok(!t.shouldLock({ now: at + 19_999, hiddenSince: at, after: 20 }));
+assert.ok(t.shouldLock({ now: at + 20_000, hiddenSince: at, after: 20 }));
 // Google sign-in callback page served by the loopback server
 const d = require('../src/drive');
 assert.match(d.callbackPage(true), /Google sign-in complete/);

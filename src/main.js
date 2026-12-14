@@ -13,12 +13,13 @@ const { removeNow, scheduleRemoval, moveToTrash } = require('./wipe');
 const { normalizeAfter, shouldLock, DEFAULT_AFTER } = require('./lock-timer');
 
 // Secrets never leave this process except encrypted (OS keychain locally, passphrase for Drive).
-let vault = { accounts: [], google: null, lockEnabled: true, lockAfter: DEFAULT_AFTER };
+// privacyAsked: whether the first-run "Turn on privacy screen?" question was answered.
+let vault = { accounts: [], google: null, lockEnabled: true, lockAfter: DEFAULT_AFTER, privacyAsked: true };
 let win, syncTimer, syncing = null, syncError = null;
 
 // ---------- App lock ----------
 // The OS verifies the person (Touch ID / Windows Hello); the app keeps no password.
-let locked = false, lastActivity = Date.now(), hiddenSince = null, authAvailable = false, scanningScreen = false, prompting = false;
+let locked = false, hiddenSince = null, authAvailable = false, scanningScreen = false, prompting = false;
 const lockOn = () => vault.lockEnabled !== false && authAvailable;
 const lockAfter = () => normalizeAfter(vault.lockAfter);
 
@@ -33,18 +34,22 @@ function lockNow() {
   locked = true;
   win?.webContents.send('locked');
 }
-function unlocked() { locked = false; lastActivity = Date.now(); }
+function unlocked() { locked = false; }
 function markHidden() {
   if (scanningScreen || !lockOn() || locked) return;
   hiddenSince = Date.now();
   if (lockAfter() === 0) lockNow(); // "Immediately": codes leave the screen with the window
 }
-function markVisible() { hiddenSince = null; lastActivity = Date.now(); }
+function markVisible() { hiddenSince = null; }
 const vaultPath = () => path.join(app.getPath('userData'), 'vault.bin');
 
 function loadVault() {
   let buf;
-  try { buf = fs.readFileSync(vaultPath()); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  try { buf = fs.readFileSync(vaultPath()); } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    Object.assign(vault, { lockEnabled: false, privacyAsked: false }); // first install: ask, don't switch it on silently
+    return;
+  }
   vault = { ...vault, ...JSON.parse(safeStorage.decryptString(buf)) };
   // Upgrade from the abandoned app-password lock: drop its hash, keep the new device-auth settings.
   const legacy = 'lock' in vault || 'touchId' in vault;
@@ -131,7 +136,8 @@ const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...args) => {
   return fn(...args);
 });
 
-handle('lock:status', () => ({ locked, enabled: lockOn(), available: authAvailable, after: lockAfter(), method: authAvailable ? deviceAuth.method() : null }));
+handle('lock:status', () => ({ locked, enabled: lockOn(), available: authAvailable, after: lockAfter(), method: authAvailable ? deviceAuth.method() : null, ask: !vault.privacyAsked && authAvailable }));
+handle('lock:asked', () => { vault.privacyAsked = true; changed(false); });
 handle('lock:unlock', async () => {
   if (!locked) return true;
   if (!lockOn()) { unlocked(); return true; }
@@ -139,17 +145,16 @@ handle('lock:unlock', async () => {
   if (ok) unlocked();
   return ok;
 });
-handle('lock:activity', () => { lastActivity = Date.now(); }); // sent on real input only; the 1s code refresh must not keep the app unlocked
 handle('lock:now', () => lockNow());
 handle('lock:set', async ({ enabled, after }) => {
-  if (enabled && !authAvailable) throw new Error(`App lock needs ${deviceAuth.method() || 'device authentication'} and it is not set up on this computer`);
+  if (enabled && !authAvailable) throw new Error(`Privacy screen needs ${deviceAuth.method() || 'device authentication'} and it is not set up on this computer`);
   if (enabled && !lockOn()) { // turning it on: verify now so a misconfigured device can't lock the user out
-    const ok = await authPrompt('turn on app lock');
-    if (!ok) throw new Error('App lock was not turned on');
+    const ok = await authPrompt('turn on privacy screen');
+    if (!ok) throw new Error('Privacy screen was not turned on');
   }
   vault.lockEnabled = !!enabled;
   vault.lockAfter = normalizeAfter(after);
-  lastActivity = Date.now();
+  vault.privacyAsked = true;
   hiddenSince = null;
   changed(false);
 });
@@ -314,7 +319,7 @@ app.whenReady().then(async () => {
   locked = lockOn(); // always start locked when the app lock is on
   setInterval(() => {
     if (!lockOn() || locked || scanningScreen || prompting) return;
-    if (shouldLock({ now: Date.now(), lastActivity, hiddenSince, after: lockAfter() })) lockNow();
+    if (shouldLock({ now: Date.now(), hiddenSince, after: lockAfter() })) lockNow();
   }, 1000);
   for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, lockNow);
   win = new BrowserWindow({

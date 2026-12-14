@@ -1,16 +1,30 @@
-// Device authentication for the app lock: Touch ID on macOS, Windows Hello on Windows.
+// Device authentication for the privacy screen: Touch ID or the login password on macOS, Windows Hello on Windows.
 // The operating system verifies the person; the app stores no password of its own.
-const { systemPreferences } = require('electron');
 
-let available = false;
+const path = require('path');
+const { execFile } = require('child_process');
+
+let available = false, macKind = null; // macKind: 'biometrics' (Touch ID + password) or 'password'
+
+// The Mac helper uses LocalAuthentication's device-owner policy, so a Mac without Touch ID
+// (or with Touch ID locked out) can still unlock with its login password.
+const macHelper = () => {
+  const { app } = require('electron');
+  return app.isPackaged ? path.join(process.resourcesPath, 'mac-auth') : path.join(__dirname, '..', 'build', 'native', 'mac-auth');
+};
+const runHelper = args => new Promise(resolve =>
+  execFile(macHelper(), args, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, out: String(stdout).trim(), msg: String(stderr).trim() })));
 
 const method = () =>
-  process.platform === 'darwin' ? 'Touch ID' : process.platform === 'win32' ? 'Windows Hello' : null;
+  process.platform === 'darwin' ? (macKind === 'biometrics' ? 'Touch ID or your Mac password' : 'your Mac password')
+    : process.platform === 'win32' ? 'Windows Hello' : null;
 
 async function checkAvailability() {
   try {
     if (process.platform === 'darwin') {
-      available = !!(systemPreferences.canPromptTouchID && systemPreferences.canPromptTouchID());
+      const r = await runHelper(['--check']);
+      macKind = r.code === 0 ? r.out : null;
+      available = !!macKind;
     } else if (process.platform === 'win32' && ['x64', 'arm64'].includes(process.arch)) {
       const hello = require('electron-windows-hello');
       available = (await hello.checkAvailability()) === hello.Availability.Available;
@@ -27,17 +41,10 @@ async function checkAvailability() {
 // Resolves true when the user verified, false when they cancelled. Other failures throw.
 async function prompt(reason, win) {
   if (process.platform === 'darwin') {
-    try {
-      await systemPreferences.promptTouchID(reason);
-      return true;
-    } catch (e) {
-      // Electron passes along only the localized LAError description, so the text
-      // follows the system language. Ask the hardware instead: if the policy can
-      // still be evaluated, the prompt was cancelled; if not, Touch ID is locked
-      // out or was removed and the person needs to deal with that first.
-      if (systemPreferences.canPromptTouchID()) return false;
-      throw new Error('Touch ID is not available right now. Unlock your Mac with your password, then try again. If it keeps failing, add a fingerprint in System Settings › Touch ID & Password.');
-    }
+    const r = await runHelper([reason]);
+    if (r.code === 0) return true;
+    if (r.code === 1) return false;
+    throw new Error(r.code === 2 ? 'Your Mac has no login password or Touch ID set up.' : `macOS could not verify you${r.msg ? `: ${r.msg}` : ''}. Try again.`);
   }
   if (process.platform === 'win32') {
     const hello = require('electron-windows-hello');
